@@ -6,7 +6,14 @@ struct SongCommentsMenuButton: View {
     var showsIcons = false
     let action: () -> Void
 
-    static func isAvailable(for track: Track) -> Bool { track.id > 0 && !track.isCloud }
+    static func isAvailable(for track: Track) -> Bool {
+        guard !track.isCloud else { return false }
+        // NetEase threads key on the (positive) song id; the other
+        // platforms key on their platform id — their local ids are
+        // negative hashes, so the old `id > 0` test hid them all.
+        if track.platform == .netease { return track.id > 0 }
+        return track.platformID != nil
+    }
 
     var body: some View {
         if Self.isAvailable(for: track) {
@@ -34,7 +41,7 @@ struct SongCommentsView: View {
 
     init(track: Track) {
         self.track = track
-        _content = StateObject(wrappedValue: SongCommentsContent(songID: track.id))
+        _content = StateObject(wrappedValue: SongCommentsContent(track: track))
     }
 
     var body: some View {
@@ -139,7 +146,7 @@ struct SongCommentsList: View {
     @EnvironmentObject private var account: AccountStore
     @State private var sharedComment: SongComment?
 
-    private var canLike: Bool { account.authenticatedAccountID != nil }
+    private var canLike: Bool { account.authenticatedAccountID != nil && content.supportsLikes }
 
     var body: some View {
         phaseContent
@@ -161,7 +168,11 @@ struct SongCommentsList: View {
             }
         case .loaded:
             if content.isEmpty {
-                EmptyStateView(icon: "text.bubble", title: "还没有评论")
+                if content.isPlatformUnsupported {
+                    EmptyStateView(icon: "text.bubble", title: "该平台暂不支持评论")
+                } else {
+                    EmptyStateView(icon: "text.bubble", title: "还没有评论")
+                }
             } else {
                 commentList
             }

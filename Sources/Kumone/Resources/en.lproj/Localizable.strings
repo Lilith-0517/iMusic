@@ -695,6 +695,7 @@
 "热门评论" = "Top Comments";
 "最新评论" = "Latest Comments";
 "还没有评论" = "No comments yet";
+"该平台暂不支持评论" = "Comments are not available for this platform";
 "%lld 条评论" = "%lld comments";
 "没有更多评论了" = "No more comments";
 "登录后可点赞评论" = "Sign in to like comments";

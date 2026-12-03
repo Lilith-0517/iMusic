@@ -7,6 +7,42 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.7.0 - 2026-12-04
+
+### Added
+
+- **iOS**: Comments for the other platforms — a QQ Music, KuWo, KuGou or Migu track now opens its own platform's comments in the same comments view (hot comments with avatar, nickname, like count and time; Migu shows its latest comments alongside the hot ones), where previously only NetEase tracks had a comments entry at all; liking stays NetEase-only, and a platform or track with no readable comment source shows an honest "comments are not available for this platform" empty state instead of an error or the wrong thread.
+
+---
+
+### 新增
+
+- **iOS**：其他平台也有评论区了——QQ 音乐、酷我、酷狗、咪咕的歌曲会打开各自平台的评论（热门评论，含头像、昵称、点赞数与时间；咪咕同时带上最新评论），沿用同一个评论界面，此前只有网易云歌曲有评论入口；点赞仍仅限网易云，没有可读评论来源的平台或歌曲会如实显示「该平台暂不支持评论」，不报错、不串到别的评论区。
+
+## 1.6.2 - 2026-12-04
+
+### Improved
+
+- **iOS**: The Download Tasks page now shows live progress for every task — a progress bar, the downloaded / total size with a percentage, and the current download speed as a short rolling average; a task that is still resolving its download address, or whose total size is unknown, shows an indeterminate indicator instead of invented numbers, and a paused task keeps its bar, size, and percentage.
+
+---
+
+### 改进
+
+- **iOS**：下载任务页为每个任务显示实时进度——进度条、已下载 / 总大小（含百分比），以及按短时滚动平均计算的当前下载速度；仍在获取下载地址、或总大小未知的任务显示不确定进度指示、不编造数字，暂停的任务保留其进度条、大小与百分比。
+
+## 1.6.1 - 2026-12-04
+
+### Improved
+
+- **iOS**: Playlist and Liked Songs page layout: the top bar now holds only the ••• menu — rendered in the primary label color like the back button — and the edit action lives inside it as 编辑歌单 / 编辑封面； the sort switcher moved off the top bar onto the "N 首" metadata line as a compact arrow icon plus the current order's name; and the in-list search is now a floating Liquid Glass capsule pinned between the header and the track list, with rows scrolling underneath it.
+
+---
+
+### 改进
+
+- **iOS**：歌单与「我喜欢的音乐」页面布局：顶栏只保留 ••• 菜单（改为与返回键相同的主标签色），编辑入口收进菜单（编辑歌单 / 编辑封面）；排序切换从顶栏移到「N 首」信息行，做成小箭头图标加当前排序名的紧凑按钮；歌单内搜索改为悬浮的 Liquid Glass 胶囊栏，固定在页头与歌曲列表之间，列表滚动时从其下方穿过。
+
 ## 1.6.0 - 2026-12-04
 
 ### Added
