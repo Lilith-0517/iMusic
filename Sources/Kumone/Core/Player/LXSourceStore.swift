@@ -36,7 +36,7 @@ struct LXScriptMetadata {
                 of: "@\(key)\\s+(.+)",
                 options: .regularExpression
             ) else { return nil }
-            let value = code[range].dropFirst(key.count + 1)
+            let value = String(code[range].dropFirst(key.count + 1))
                 .trimmingCharacters(in: .whitespaces)
             return value.isEmpty ? nil : value
         }

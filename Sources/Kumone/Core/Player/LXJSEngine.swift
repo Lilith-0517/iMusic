@@ -206,7 +206,7 @@ final class LXJSEngine {
                 self.invokeCallback(callback, error: "lx.request invalid URL", response: nil)
                 return
             }
-            let options = optionsValue.isUndefined || optionsValue.isNull
+            let options: [String: Any] = optionsValue.isUndefined || optionsValue.isNull
                 ? [:] : (optionsValue.toObject() as? [String: Any] ?? [:])
             var request = URLRequest(url: url)
             request.httpMethod = (options["method"] as? String) ?? "GET"
