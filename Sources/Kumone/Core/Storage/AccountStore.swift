@@ -17,6 +17,10 @@ final class AccountStore: ObservableObject {
     /// no account at all. See `LocalLibrary.swift`.
     @Published var localPlaylists: [LocalPlaylist] = []
     @Published var localLikedTracks: [Track] = []
+    /// 我喜欢的音乐's display state (see `LocalLibraryData`): published
+    /// mirrors of the values persisted in the library file.
+    @Published var localLikedSortOrder: LocalPlaylistSort?
+    @Published var localLikedCustomCoverFileName: String?
     private var localLibrary = LocalLibraryData()
 
     var isLoggedIn: Bool { MusicClient.shared.isLoggedIn && profile != nil }
@@ -61,6 +65,8 @@ final class AccountStore: ObservableObject {
         localLibrary = LocalLibraryStorage.shared.load()
         localPlaylists = localLibrary.playlists
         localLikedTracks = localLibrary.likedTracks
+        localLikedSortOrder = localLibrary.likedSortOrder
+        localLikedCustomCoverFileName = localLibrary.likedCustomCoverFileName
         if let snapshot = AccountSnapshotStorage.shared.load(fingerprint: MusicClient.shared.authenticationFingerprint) {
             profile = snapshot.profile
             likedTrackIDs = snapshot.likedTrackIDs
@@ -198,6 +204,9 @@ final class AccountStore: ObservableObject {
     private func addLocalLike(_ track: Track) {
         guard !localLikedTrackIDs.contains(track.id) else { return }
         localLikedTracks.insert(track, at: 0)
+        var addedAt = localLibrary.likedAddedAtByTrackID ?? [:]
+        addedAt[track.id] = Date().timeIntervalSince1970
+        localLibrary.likedAddedAtByTrackID = addedAt
         persistLocalLibrary()
         NowPlayingManager.shared.refreshLikeState()
     }
@@ -205,6 +214,7 @@ final class AccountStore: ObservableObject {
     private func removeLocalLike(trackID: Int) {
         guard localLikedTrackIDs.contains(trackID) else { return }
         localLikedTracks.removeAll { $0.id == trackID }
+        localLibrary.likedAddedAtByTrackID?[trackID] = nil
         persistLocalLibrary()
         NowPlayingManager.shared.refreshLikeState()
     }
@@ -303,6 +313,100 @@ final class AccountStore: ObservableObject {
         PlaylistCoverStore.remove(fileName: oldFileName)
     }
 
+    // MARK: - Local liked collection （我喜欢的音乐）
+
+    var localLikedEffectiveSort: LocalPlaylistSort { localLikedSortOrder ?? .defaultOrder }
+
+    /// 我喜欢的音乐 in the order its page should show (and play): the
+    /// stored order, or the persisted sort order as a view over it —
+    /// the same machinery as `LocalPlaylist.displayedTracks()`. Added
+    /// time is when the song was liked; songs liked before timestamps
+    /// existed fall back to their stored position (the collection is
+    /// stored newest-first, so the synthetic keys run in reverse and
+    /// stay far below any real timestamp).
+    var localLikedDisplayedTracks: [Track] {
+        let tracks = localLikedTracks
+        let addedAt = localLibrary.likedAddedAtByTrackID
+        return LocalPlaylist.sortedTracks(tracks, sort: localLikedEffectiveSort) { track, index in
+            addedAt?[track.id] ?? TimeInterval(tracks.count - index)
+        }
+    }
+
+    /// Persists the liked page's sort choice.
+    func setLocalLikedSort(_ sort: LocalPlaylistSort) {
+        localLikedSortOrder = sort
+        persistLocalLibrary()
+    }
+
+    /// Manual drag-reorder of the liked collection: rewrites the
+    /// stored order itself, like `reorderLocalPlaylist`.
+    func reorderLocalLiked(orderedTrackIDs: [Int]) {
+        let byID = Dictionary(localLikedTracks.map { ($0.id, $0) },
+                              uniquingKeysWith: { first, _ in first })
+        var seen = Set<Int>()
+        var reordered: [Track] = []
+        for trackID in orderedTrackIDs where seen.insert(trackID).inserted {
+            if let track = byID[trackID] { reordered.append(track) }
+        }
+        for track in localLikedTracks where !seen.contains(track.id) {
+            reordered.append(track)
+        }
+        localLikedTracks = reordered
+        persistLocalLibrary()
+    }
+
+    /// Batch un-like from the liked page's multi-select mode.
+    func removeLocalLikedTracks(withIDs ids: Set<Int>) {
+        guard !ids.isEmpty else { return }
+        localLikedTracks.removeAll { ids.contains($0.id) }
+        if var addedAt = localLibrary.likedAddedAtByTrackID {
+            for id in ids { addedAt[id] = nil }
+            localLibrary.likedAddedAtByTrackID = addedAt
+        }
+        persistLocalLibrary()
+        NowPlayingManager.shared.refreshLikeState()
+    }
+
+    /// The playlist import's landing spot in the liked collection:
+    /// the same write as liking by hand. False when the track is
+    /// already there.
+    @discardableResult
+    func addTrackToLocalLiked(_ track: Track) -> Bool {
+        guard !localLikedTrackIDs.contains(track.id) else { return false }
+        addLocalLike(track)
+        return true
+    }
+
+    /// The liked collection's custom cover (as a file URL), when one
+    /// is set; nil falls back to the heart tile / label art.
+    var localLikedCoverURL: String? {
+        localLikedCustomCoverFileName.map {
+            PlaylistCoverStore.fileURL(for: $0).absoluteString
+        }
+    }
+
+    /// Stores a user-picked cover image for the liked collection.
+    /// False when the data is not a readable image.
+    @discardableResult
+    func setLocalLikedCover(imageData: Data) -> Bool {
+        guard let fileName = PlaylistCoverStore.save(
+            imageData: imageData, playlistID: PlaylistCoverStore.likedSongsCoverOwnerID)
+        else { return false }
+        let oldFileName = localLikedCustomCoverFileName
+        localLikedCustomCoverFileName = fileName
+        persistLocalLibrary()
+        if oldFileName != fileName { PlaylistCoverStore.remove(fileName: oldFileName) }
+        return true
+    }
+
+    /// Removes the liked collection's custom cover.
+    func removeLocalLikedCover() {
+        let oldFileName = localLikedCustomCoverFileName
+        localLikedCustomCoverFileName = nil
+        persistLocalLibrary()
+        PlaylistCoverStore.remove(fileName: oldFileName)
+    }
+
     private func updateLocalPlaylist(id: Int, _ mutate: (inout LocalPlaylist) -> Void) {
         guard let index = localPlaylists.firstIndex(where: { $0.id == id }) else { return }
         mutate(&localPlaylists[index])
@@ -313,6 +417,8 @@ final class AccountStore: ObservableObject {
     private func persistLocalLibrary() {
         localLibrary.playlists = localPlaylists
         localLibrary.likedTracks = localLikedTracks
+        localLibrary.likedSortOrder = localLikedSortOrder
+        localLibrary.likedCustomCoverFileName = localLikedCustomCoverFileName
         LocalLibraryStorage.shared.save(localLibrary)
     }
 

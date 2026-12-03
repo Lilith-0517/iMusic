@@ -677,8 +677,19 @@ struct IOSLibraryView: View {
                     NavigationLink {
                         LocalLikedSongsView()
                     } label: {
-                        Label("我喜欢的音乐", systemImage: "heart.fill")
-                            .foregroundStyle(Theme.accent)
+                        if let coverURL = account.localLikedCoverURL {
+                            HStack(spacing: 10) {
+                                CachedAsyncImage(url: coverURL.resizedImageURL(80), animated: false)
+                                    .frame(width: 32, height: 32)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                Text("我喜欢的音乐")
+                                    .font(.system(size: 14))
+                                    .lineLimit(1)
+                            }
+                        } else {
+                            Label("我喜欢的音乐", systemImage: "heart.fill")
+                                .foregroundStyle(Theme.accent)
+                        }
                     }
                 }
                 .listRowBackground(Color(uiColor: .secondarySystemBackground))

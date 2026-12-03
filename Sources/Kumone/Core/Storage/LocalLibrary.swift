@@ -46,11 +46,23 @@ enum PinyinTextCompare {
     }
 }
 
+/// A local track collection the detail-page machinery (sorting,
+/// reorder, import) can target: a user-created playlist, or the
+/// 我喜欢的音乐 collection, which is not a playlist record.
+enum LocalCollectionTarget: Hashable {
+    case playlist(Int)
+    case likedSongs
+}
+
 /// On-disk storage for user-picked playlist covers: the picked image is
 /// decoded, downscaled and re-encoded as JPEG here, so the playlist
 /// record only carries a file name and the original (possibly a 20 MB
 /// photo) is never copied into the library.
 enum PlaylistCoverStore {
+    /// Cover-store owner id for 我喜欢的音乐's custom cover. Real
+    /// playlist ids are negative and NetEase's positive, so 0 can
+    /// never collide with a playlist's cover files.
+    static let likedSongsCoverOwnerID = 0
     static var directory: URL {
         KumonePaths.applicationSupport.appendingPathComponent("playlist-covers", isDirectory: true)
     }
@@ -140,7 +152,20 @@ struct LocalPlaylist: Codable, Hashable, Identifiable {
     /// Every comparison ends with the stored index as tie-breaker, so
     /// the result is deterministic and stable.
     func displayedTracks() -> [Track] {
-        let sort = effectiveSort
+        Self.sortedTracks(tracks, sort: effectiveSort) { track, index in
+            addedAtValue(for: track, storedIndex: index)
+        }
+    }
+
+    /// The ordering machinery behind `displayedTracks()`, shared with
+    /// the 我喜欢的音乐 collection (which is not a playlist record):
+    /// the stored order for `.defaultOrder`, a sorted view over it
+    /// otherwise — sorting never rewrites the stored order.
+    /// `addedAtValue` supplies each track's added-at key: its real
+    /// timestamp, or a synthetic fallback for entries that predate
+    /// timestamps.
+    static func sortedTracks(_ tracks: [Track], sort: LocalPlaylistSort,
+                             addedAtValue: (Track, Int) -> TimeInterval) -> [Track] {
         guard sort != .defaultOrder else { return tracks }
         let indexed = Array(tracks.enumerated())
         func byString(_ key: @escaping (Track) -> String, ascending: Bool) -> [Track] {
@@ -166,8 +191,8 @@ struct LocalPlaylist: Codable, Hashable, Identifiable {
         case .addedNewest, .addedOldest:
             let ascending = sort == .addedOldest
             return indexed.sorted { a, b in
-                let ka = addedAtValue(for: a.element, storedIndex: a.offset)
-                let kb = addedAtValue(for: b.element, storedIndex: b.offset)
+                let ka = addedAtValue(a.element, a.offset)
+                let kb = addedAtValue(b.element, b.offset)
                 if ka != kb { return ascending ? ka < kb : ka > kb }
                 return a.offset < b.offset
             }.map(\.element)
@@ -202,6 +227,20 @@ struct LocalLibraryData: Codable {
     /// Next local playlist ID, allocated downward from -1 so a local ID can
     /// never collide with a NetEase playlist ID.
     var nextPlaylistID: Int = -1
+    /// 我喜欢的音乐's own display state, kept beside its tracks so the
+    /// liked page can offer the same sorting and custom cover as a
+    /// playlist. All optional: library files written before these
+    /// existed decode with nils, exactly like `LocalPlaylist`'s later
+    /// fields.
+    /// The sort order chosen on the liked page; nil means 默认顺序.
+    var likedSortOrder: LocalPlaylistSort? = nil
+    /// When each liked track was liked, keyed by track id (seconds
+    /// since 1970). Entries without a timestamp fall back to their
+    /// stored position when sorting by liked time.
+    var likedAddedAtByTrackID: [Int: TimeInterval]? = nil
+    /// File name (inside `PlaylistCoverStore.directory`) of the liked
+    /// collection's custom cover image.
+    var likedCustomCoverFileName: String? = nil
 }
 
 /// The on-disk home of the local library: one JSON file in Application

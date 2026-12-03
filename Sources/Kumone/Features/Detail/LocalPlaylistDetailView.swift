@@ -103,6 +103,11 @@ struct LocalPlaylistDetailView: View {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
                             Button {
+                                showImport = true
+                            } label: {
+                                Label("导入歌单", systemImage: "square.and.arrow.down")
+                            }
+                            Button {
                                 renameText = playlist?.name ?? ""
                                 showRename = true
                             } label: {
@@ -148,8 +153,11 @@ struct LocalPlaylistDetailView: View {
         .sheet(isPresented: $showEdit) {
             LocalPlaylistEditView(playlistID: playlistID, onDeleted: { dismiss() })
         }
+        .sheet(isPresented: $showImport) {
+            PlaylistImportView(target: .playlist(playlistID))
+        }
         .sheet(isPresented: $showReorder) {
-            LocalPlaylistReorderView(playlistID: playlistID)
+            LocalPlaylistReorderView(target: .playlist(playlistID))
         }
         .onChange(of: playlist?.tracks.count) { _ in
             // Keep the selection honest when tracks leave by other paths.

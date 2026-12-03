@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// Manual ordering for a local playlist: a native list in edit mode,
-/// so drag-to-reorder comes from the platform. Saving writes the new
-/// order back to the stored order itself (this is the one sort action
-/// that changes the data) and returns the detail page to 默认顺序，
-/// which is now this order.
+/// Manual ordering for a local collection (a user-created playlist,
+/// or 我喜欢的音乐）: a native list in edit mode, so drag-to-reorder
+/// comes from the platform. Saving writes the new order back to the
+/// stored order itself (this is the one sort action that changes the
+/// data) and returns the detail page to 默认顺序， which is now this
+/// order.
 struct LocalPlaylistReorderView: View {
-    let playlistID: Int
+    let target: LocalCollectionTarget
 
     @EnvironmentObject private var account: AccountStore
     @Environment(\.dismiss) private var dismiss
@@ -45,9 +46,15 @@ struct LocalPlaylistReorderView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") {
-                        account.reorderLocalPlaylist(id: playlistID,
-                                                     orderedTrackIDs: draft.map(\.id))
-                        account.setLocalPlaylistSort(id: playlistID, sort: .defaultOrder)
+                        switch target {
+                        case .playlist(let playlistID):
+                            account.reorderLocalPlaylist(id: playlistID,
+                                                         orderedTrackIDs: draft.map(\.id))
+                            account.setLocalPlaylistSort(id: playlistID, sort: .defaultOrder)
+                        case .likedSongs:
+                            account.reorderLocalLiked(orderedTrackIDs: draft.map(\.id))
+                            account.setLocalLikedSort(.defaultOrder)
+                        }
                         dismiss()
                     }
                     .fontWeight(.semibold)
@@ -56,7 +63,12 @@ struct LocalPlaylistReorderView: View {
         }
         .onAppear {
             if draft.isEmpty {
-                draft = account.localPlaylist(id: playlistID)?.tracks ?? []
+                switch target {
+                case .playlist(let playlistID):
+                    draft = account.localPlaylist(id: playlistID)?.tracks ?? []
+                case .likedSongs:
+                    draft = account.localLikedTracks
+                }
             }
         }
     }

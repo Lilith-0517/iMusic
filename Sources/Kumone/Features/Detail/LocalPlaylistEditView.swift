@@ -147,7 +147,8 @@ struct LocalPlaylistEditView: View {
 #if os(iOS)
 /// A real `UIDocumentPickerViewController` for images, mirroring the
 /// LX settings page's picker (`asCopy` hands us a plain local file).
-private struct ImageDocumentPicker: UIViewControllerRepresentable {
+/// Shared with the liked collection's cover editor.
+struct ImageDocumentPicker: UIViewControllerRepresentable {
     var onPick: (URL) -> Void
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {

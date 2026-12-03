@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.6.0 - 2026-12-04
+
+### Added
+
+- **iOS**: The 我喜欢的音乐 (Liked Songs) page now has the full local-playlist feature set: shuffle play beside 播放全部； sorting by title / artist / album (pinyin-aware, both directions), liked time, duration, and manual drag order (the sort choice and manual order persist); in-list search; multi-select with batch removal (un-liking); playlist import with the same best-match rules and the same result report (imported / skipped / not-found listed by name); and a custom cover, shown on the page and in the Library. The playlist import sheet itself — stubbed out of recent builds while a build failure was being isolated — is restored for local playlists too.
+
+---
+
+### 新增
+
+- **iOS**：「我喜欢的音乐」页面补齐与本地歌单相同的全套功能：播放全部旁新增随机播放；支持按标题 / 歌手 / 专辑（按拼音，含正反序）、喜欢时间、时长排序，以及手动拖动排序（排序选择与手动顺序都会记住）；歌单内搜索；多选批量移出（即取消喜欢）；歌单导入（与歌单页相同的匹配优先级和结果弹窗：已导入 / 已跳过 / 未找到逐首列名）；自定义封面（页面与「我的」列表中都会显示）。歌单页的导入功能此前在排查打包失败时被临时摘除，本版一并恢复。
+
 ## 1.5.1 - 2026-12-04
 
 ### Improved
