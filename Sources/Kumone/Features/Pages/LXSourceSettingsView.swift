@@ -16,6 +16,17 @@ struct LXSourceSettingsView: View {
     @State private var refreshingID: UUID?
     @State private var pendingDeletion: LXSourceScript?
     @State private var importErrorMessage: String?
+    /// What the running scripts actually registered on `inited`, loaded
+    /// from the engine — makes silent init failures visible right here.
+    @State private var registered: [LXRegisteredSource] = []
+    @State private var engineError: String?
+
+    private static var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+    }
+    private static var appBuild: String {
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+    }
 
     /// Real-world `.js` files in the Files app often carry dynamic UTIs or
     /// just `public.data`, which conform to neither the JavaScript UTI nor
@@ -69,6 +80,17 @@ struct LXSourceSettingsView: View {
             }
 
             Section {
+                HStack {
+                    Text("构建版本")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(Self.appVersion) (\(Self.appBuild))")
+                        .foregroundStyle(.secondary)
+                }
+                .font(.caption)
+            }
+
+            Section {
                 Button {
                     showingURLImport = true
                 } label: {
@@ -99,6 +121,11 @@ struct LXSourceSettingsView: View {
             }
         }
         .navigationTitle("LX 自定义音源")
+        .task(id: store.generation) {
+            registered = await LXEngineManager.shared.registeredSources()
+                .values.sorted { $0.id < $1.id }
+            engineError = await LXEngineManager.shared.lastFailureReason()
+        }
         .alert("从 URL 导入", isPresented: $showingURLImport) {
             TextField("https://…/source.js", text: $importURLText)
                 #if os(iOS)

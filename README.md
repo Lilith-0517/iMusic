@@ -1,3 +1,6 @@
+> [!NOTE]
+> **魔改说明**：本仓库是基于 [Kumone（雲の音）](https://github.com/missuo/kumone)（作者 missuo，LGPL-3.0 协议）的修改版，应用已更名为 **iMusic**。主要修改：免登录本地歌单与收藏、LX 自定义音源引擎、酷我/酷狗/QQ 音乐/咪咕多平台搜索与播放解析、可自定义主题色。上游原版说明见下方原文。
+
 > [!IMPORTANT]
 > This repository has no affiliation with NetEase Cloud Music, and contains none of its domains or API addresses.
 
