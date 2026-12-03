@@ -29,6 +29,10 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
                 footer()
             }
         }
+        // Content pages sit on the system background (pure white in light
+        // mode, Apple-Music style), not the grouped gray that shows through
+        // an unpainted scroll view.
+        .background(Platform.windowBackgroundColor)
         #endif
     }
 }

@@ -188,6 +188,7 @@ struct PlaylistDetailView: View {
         .navigationTitle(isSearchActive ? String(localized: "搜索歌单内歌曲") : "")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
+        .background(Platform.windowBackgroundColor)
         #endif
     }
 

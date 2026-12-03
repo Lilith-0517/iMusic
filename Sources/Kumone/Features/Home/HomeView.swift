@@ -122,6 +122,7 @@ struct HomeView: View {
                 loadedBody
             }
         }
+        .background(Platform.windowBackgroundColor)
         .navigationTitle("推荐")
         .task(id: account.isLoggedIn) {
             await model.load(loggedIn: account.isLoggedIn)

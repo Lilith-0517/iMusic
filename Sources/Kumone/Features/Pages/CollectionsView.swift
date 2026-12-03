@@ -82,6 +82,7 @@ struct CollectionsView: View {
                 PlayerClearanceSpacer()
             }
         }
+        .background(Platform.windowBackgroundColor)
         .navigationTitle("我的收藏")
         .task {
             await account.refreshSublists()

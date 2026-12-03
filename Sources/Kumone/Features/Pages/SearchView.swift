@@ -196,6 +196,7 @@ struct SearchView: View {
                 PlayerClearanceSpacer()
             }
         }
+        .background(Platform.windowBackgroundColor)
     }
 
     private var tabPicker: some View {

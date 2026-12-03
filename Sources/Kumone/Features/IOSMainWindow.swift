@@ -663,12 +663,14 @@ struct IOSLibraryView: View {
                     .padding(.vertical, 4)
                 }
             }
+            .listRowBackground(Color(uiColor: .secondarySystemBackground))
 
             Section {
                 NavigationLink(value: Destination.downloaded) {
                     Label("已下载", systemImage: "arrow.down.circle.fill")
                 }
             }
+            .listRowBackground(Color(uiColor: .secondarySystemBackground))
 
             if account.isGuestMode {
                 Section("我的音乐") {
@@ -679,6 +681,7 @@ struct IOSLibraryView: View {
                             .foregroundStyle(Theme.accent)
                     }
                 }
+                .listRowBackground(Color(uiColor: .secondarySystemBackground))
             }
 
             if account.hasAuthCookie {
@@ -702,6 +705,7 @@ struct IOSLibraryView: View {
                         Label("音乐云盘", systemImage: "icloud.fill")
                     }
                 }
+                .listRowBackground(Color(uiColor: .secondarySystemBackground))
 
                 if !account.createdPlaylists.isEmpty {
                     Section {
@@ -734,6 +738,7 @@ struct IOSLibraryView: View {
                             }
                         }
                     }
+                    .listRowBackground(Color(uiColor: .secondarySystemBackground))
                 }
 
                 if !account.subscribedPlaylists.isEmpty {
@@ -756,6 +761,7 @@ struct IOSLibraryView: View {
                             }
                         }
                     }
+                    .listRowBackground(Color(uiColor: .secondarySystemBackground))
                 }
 
                 if account.isGuestMode {
@@ -789,6 +795,7 @@ struct IOSLibraryView: View {
                             }
                         }
                     }
+                    .listRowBackground(Color(uiColor: .secondarySystemBackground))
                 }
             }
 
@@ -797,6 +804,12 @@ struct IOSLibraryView: View {
                     .listRowBackground(Color.clear)
             }
         }
+        // Invert the inset-grouped pairing: the page sits on the pure-white
+        // system background and the cards carry the light gray
+        // (secondarySystemBackground) — Apple-Music style — instead of white
+        // cards on the grouped gray. Sections set that row fill above.
+        .scrollContentBackground(.hidden)
+        .background(Platform.windowBackgroundColor)
         .navigationTitle("我的")
         .alert("新建歌单", isPresented: $showNewPlaylist) {
             TextField("歌单名称", text: $newPlaylistName)

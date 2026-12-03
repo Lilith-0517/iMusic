@@ -123,6 +123,7 @@ struct ExploreView: View {
                 PlayerClearanceSpacer()
             }
         }
+        .background(Platform.windowBackgroundColor)
         .navigationTitle("精选")
         .task {
             if model.playlists.isEmpty, model.toplists.isEmpty {
