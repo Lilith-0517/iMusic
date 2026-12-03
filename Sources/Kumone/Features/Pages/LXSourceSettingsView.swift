@@ -91,6 +91,32 @@ struct LXSourceSettingsView: View {
             }
 
             Section {
+                if registered.isEmpty {
+                    Text("暂无脚本注册音源")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(registered, id: \.id) { source in
+                        HStack {
+                            Text(source.name)
+                            Spacer()
+                            Text(source.qualitys.joined(separator: " · "))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if let engineError {
+                    Text(engineError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            } header: {
+                Text("脚本注册的音源")
+            } footer: {
+                Text("脚本运行时通过 inited 事件注册的音源与可用音质；脚本加载失败时，这里会显示最近一次失败原因。")
+            }
+
+            Section {
                 Button {
                     showingURLImport = true
                 } label: {

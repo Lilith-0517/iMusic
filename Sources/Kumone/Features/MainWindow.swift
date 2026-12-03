@@ -13,6 +13,9 @@ struct MainWindow: View {
     /// Whether the main window is on screen at all — the page is put away
     /// while it is not (miniaturised or hidden), see the overlay below.
     @ObservedObject private var windowVisibility = MainWindowVisibility.shared
+    /// Observed so a 主题色 change re-renders the tree (Theme.accent reads
+    /// the store's persisted components at render time).
+    @ObservedObject private var themeStore = AppThemeStore.shared
 
     #if os(macOS)
     @StateObject private var artworkStore = NowPlayingArtworkStore()
