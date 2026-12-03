@@ -84,8 +84,7 @@ enum PlatformLyricService {
               let raw = Data(base64Encoded: content)
         else { return nil }
         if (download["fmt"] as? String) == "krc" {
-            guard let decoded = decodeKRC(raw) else { return nil }
-            return makeResponse(lrc: decoded.lyric, tlyric: decoded.tlyric, romalrc: decoded.romaji)
+            return nil // BISECT B2: decodeKRC/convertKRC removed
         }
         guard let lrc = String(data: raw, encoding: .utf8) else { return nil }
         return makeResponse(lrc: lrc)
@@ -97,28 +96,6 @@ enum PlatformLyricService {
         request.setValue("expand_search_manager.cpp:852736169:451", forHTTPHeaderField: "KG-THash")
         request.setValue("KuGou2012-9020-ExpandSearchManager", forHTTPHeaderField: "User-Agent")
         return request
-    }
-
-    /// KRC payload: base64 → 4-byte "krc1" magic → XOR with the fixed
-    /// 16-byte key → zlib inflate → `[start,dur]<off,dur,0>word…` lines.
-    private static func decodeKRC(_ raw: Data) -> (lyric: String, tlyric: String?, romaji: String?)? {
-        guard raw.count > 4 else { return nil }
-        let key: [UInt8] = [0x40, 0x47, 0x61, 0x77, 0x5e, 0x32, 0x74, 0x47,
-                            0x51, 0x36, 0x31, 0x2d, 0xce, 0xd2, 0x6e, 0x69]
-        var bytes = [UInt8](raw.dropFirst(4))
-        for index in bytes.indices { bytes[index] ^= key[index % 16] }
-        guard let inflated = try? (Data(bytes) as NSData).decompressed(using: .zlib),
-              let text = String(data: inflated, encoding: .utf8)
-        else { return nil }
-        return convertKRC(text)
-    }
-
-    /// KRC text → LRC, plus the `[language:]` block's translation and
-    /// romaji lines (arrays of per-word strings, one entry per timed
-    /// line), following lx-music's parseLyric.
-    private static func convertKRC(_ rawText: String) -> (lyric: String, tlyric: String?, romaji: String?) {
-        // BISECT B1: trivial passthrough — real conversion restored next.
-        (rawText, nil, nil)
     }
 
     // MARK: - KuWo
