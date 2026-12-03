@@ -1,0 +1,92 @@
+name: Build unsigned iOS IPA
+
+# Personal sideload build: produces an unsigned KumoneIOS IPA that SideStore
+# can sign and install. The xcodebuild invocation mirrors the `ios` job of
+# upstream's release.yml, minus the tag-based release machinery.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ipa:
+    # Same runner image as upstream release.yml's iOS job (iOS 27.1 SDK).
+    runs-on: xcode-27
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history: build number = commit count
+
+      # This repo was seeded through the GitHub connector, which can only push
+      # UTF-8 text — the 13 binary files of the upstream tree (app icon, test
+      # audio fixtures, docs screenshots, macOS icon) are not stored here.
+      # Fetch them from the pinned upstream commit so the build tree is
+      # identical to upstream missuo/kumone@2e10324.
+      - name: Fetch binary assets not stored in this repo
+        run: |
+          UPSTREAM_SHA=2e10324a093362c134df693d46f5196bc2b5f60d
+          BASE="https://raw.githubusercontent.com/missuo/kumone/$UPSTREAM_SHA"
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            mkdir -p "$(dirname "$f")"
+            curl -fsSL "$BASE/$f" -o "$f"
+            echo "fetched $f"
+          done <<'EOF'
+          AppIcon.icon/Assets/Background.png
+          AppIcon.icon/Assets/Mark.png
+          Tests/KumoneCoreTests/Fixtures/offline.flac
+          Tests/KumoneCoreTests/Fixtures/offline.m4a
+          Tests/KumoneCoreTests/Fixtures/offline.mp3
+          docs/icon.png
+          docs/releases/0.3.37-comment-share.png
+          docs/releases/0.3.37-macos-comments.png
+          docs/screenshot-daily.png
+          docs/screenshot-home.png
+          docs/screenshot-lyrics.png
+          docs/screenshot-nowplaying.png
+          ios/KumoneIOS/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          EOF
+
+      # Default configuration (CarPlay disabled) — the same one upstream CI
+      # and contributors get. On a fresh checkout this is effectively a no-op,
+      # but it guarantees the CarPlay overlay can never leak into this build.
+      - name: Configure iOS (default, CarPlay off)
+        run: Scripts/configure-ios.sh
+
+      - name: Derive version
+        run: |
+          VERSION="$(sed -n 's/^## \([0-9][0-9.]*\) - .*/\1/p' CHANGELOG.md | head -n 1)"
+          echo "VERSION=${VERSION:-0.0.0}" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+          echo "Building Kumone-iOS-${VERSION:-0.0.0} (build $(git rev-list --count HEAD))"
+
+      - name: Build unsigned iOS IPA
+        run: |
+          mkdir -p dist
+          xcodebuild -workspace ios/KumoneIOS.xcworkspace -scheme KumoneIOS \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/ios-dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            build
+          APP="$RUNNER_TEMP/ios-dd/Build/Products/Release-iphoneos/KumoneIOS.app"
+          mkdir -p "$RUNNER_TEMP/payload/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/payload/Payload/"
+          (cd "$RUNNER_TEMP/payload" && zip -qry "$GITHUB_WORKSPACE/dist/Kumone-iOS-$VERSION.ipa" Payload)
+          ls -la dist/
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kumone-iOS-${{ env.VERSION }}-unsigned
+          path: dist/Kumone-iOS-${{ env.VERSION }}.ipa
+          if-no-files-found: error
