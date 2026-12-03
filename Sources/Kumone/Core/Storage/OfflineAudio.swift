@@ -53,7 +53,9 @@ struct OfflineAudioDescriptor: Codable, Equatable {
     let duration: TimeInterval
 
     func validate() throws {
-        guard !identity.accountScope.isEmpty, identity.trackID > 0,
+        // Foreign tracks carry negative synthetic ids by design
+        // (Track.foreignID), so nonzero is the only sane requirement.
+        guard !identity.accountScope.isEmpty, identity.trackID != 0,
               !identity.source.isEmpty, !identity.quality.isEmpty,
               identity.contentMD5.count == 32,
               identity.contentMD5.allSatisfy({ $0.isASCII && $0.isHexDigit }),

@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.5.0 - 2026-12-04
+
+### Added
+
+- **iOS**: Downloads no longer ask for a NetEase login — the download actions on the Now Playing page, in track menus and rows, and on playlist/album pages work in guest mode: the song is resolved through the same chain playback uses (NetEase song URL then the unblock providers; for other platforms LX, the platform's native flow, then the providers) at the selected quality, saved into the on-device downloaded library, and played from the local file afterwards with no network involved, for NetEase and foreign-platform tracks alike; the button keeps showing queued / downloading / downloaded states (a completed download offers 移除下载 instead), and a failed resolution surfaces its reason as a toast instead of the login sheet.
+
+---
+
+### 新增
+
+- **iOS**：下载不再要求登录网易云账号——播放页、歌曲菜单与列表行、歌单/专辑页的下载入口在游客模式下直接可用：歌曲按所选音质走与播放相同的解析链路取址（网易云歌曲先走歌曲地址再走解锁音源，其他平台依次走 LX、平台原生取址、解锁音源），下载到本机「已下载」曲库，之后播放直接读本地文件、不再联网，网易云与外平台歌曲均可；按钮照常显示排队/下载中/已下载状态（已下载时可移除下载），解析失败会以弹窗提示具体原因，不再弹出登录界面。
+
 ## 1.4.0 - 2026-12-04
 
 ### Added

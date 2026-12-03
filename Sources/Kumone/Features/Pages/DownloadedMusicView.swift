@@ -365,13 +365,25 @@ struct TrackDownloadActions: View {
     let track: Track
     var showsIcons = false
     @ObservedObject private var downloads = DownloadManager.shared
-    @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var settings: SettingsManager
-    @Environment(\.openLogin) private var openLogin
+    /// Set when this button started (or resumed) the job, so a failure is
+    /// reported here once instead of silently flipping the button's state.
+    @State private var startedHere = false
 
     private var job: DownloadJob? { downloads.jobsByTrackID[track.id] }
 
     var body: some View {
+        content
+            .onChange(of: job?.status) { status in
+                guard startedHere, status == .failed || status == .unavailable,
+                      let message = job?.errorMessage else { return }
+                startedHere = false
+                ToastCenter.shared.show(message)
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if let job, job.status == .complete {
             Button(role: .destructive) { Task { await downloads.deleteLocalAudio(trackID: track.id) } } label: {
                 actionLabel("移除下载", systemImage: "trash")
@@ -397,13 +409,17 @@ struct TrackDownloadActions: View {
     }
 
     private func resume(_ job: DownloadJob) {
+        startedHere = true
         MeteredDownloadCenter.shared.request(bulk: false, count: 1, network: downloads.network) { metered in
             Task { await downloads.resume(job.id, allowsMetered: metered) }
         }
     }
 
     private func enqueue() {
-        guard account.isLoggedIn else { openLogin(); return }
+        // Downloads resolve through the playback chain and land in the
+        // on-device library; no account is involved, so there is no login
+        // step here — in guest mode or otherwise.
+        startedHere = true
         MeteredDownloadCenter.shared.request(bulk: false, count: 1, network: downloads.network) { metered in
             Task { await downloads.enqueue(track: track, quality: settings.audioQuality.rawValue, allowsMetered: metered) }
         }
@@ -418,9 +434,7 @@ struct DownloadCollectionButton: View {
     var compact = false
     @ObservedObject private var downloads = DownloadManager.shared
     @ObservedObject private var progress = DownloadManager.shared.progress
-    @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var settings: SettingsManager
-    @Environment(\.openLogin) private var openLogin
     @Environment(\.openDestination) private var openDestination
     @State private var isSubmitting = false
     @State private var confirmRemoval = false
@@ -523,7 +537,8 @@ struct DownloadCollectionButton: View {
     private func activate() {
         guard !isSubmitting, !isRemoving else { return }
         if !isActive && !canResume && isComplete { requestRemoval(); return }
-        guard account.isLoggedIn else { openLogin(); return }
+        // Same as the per-track action: downloads are on-device and
+        // account-free, so no login gate here either.
         if isActive {
             isSubmitting = true
             Task { [scope = downloads.accountScope] in

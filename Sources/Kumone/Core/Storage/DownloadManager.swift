@@ -163,7 +163,7 @@ final class DownloadManager: ObservableObject {
 
     init(store: OfflineStore, metadata: OfflineMetadataStore, persistence: DownloadCatalogStore,
          transport: any DownloadTransport, accountScope: String?,
-         resolver: @escaping Resolver = { try await MusicAPI.songDownloadResource(track: $0, level: $1, accountScope: $2) },
+         resolver: @escaping Resolver = { try await ChainDownloadResolver.resource(track: $0, level: $1, accountScope: $2) },
          metadataFetcher: MetadataFetcher? = nil,
          metadataReader: ((Int, String) async -> Track?)? = nil,
          cachedTracks: @escaping () async -> Set<Int> = { await DownloadManager.platformCachedTrackIDs() },
@@ -662,7 +662,31 @@ final class DownloadManager: ObservableObject {
                 return
             }
             let resource = try await resolver(job.track, job.quality, job.accountScope)
-            guard current(job), let i = index(job.id) else { return }
+            guard current(job), let i = index(job.id) else {
+                // A resolver that fetched the file itself (the playback
+                // chain) leaves it on disk; a cancelled job must not.
+                if resource.url.isFileURL { try? FileManager.default.removeItem(at: resource.url) }
+                return
+            }
+            if resource.url.isFileURL {
+                // The chain resolver returns the finished file: the chain
+                // reports no size or checksum up front, so no remote
+                // transfer remains for the background transport. Import it
+                // through the same verification a transfer goes through.
+                catalog.jobs[i].descriptor = resource.descriptor
+                catalog.jobs[i].expectedBytes = resource.descriptor.byteCount
+                catalog.jobs[i].receivedBytes = resource.descriptor.byteCount
+                catalog.jobs[i].status = .verifying
+                publish()
+                try await persist()
+                guard current(job) else {
+                    try? FileManager.default.removeItem(at: resource.url)
+                    return
+                }
+                try await store.importDownload(at: resource.url, descriptor: resource.descriptor)
+                await complete(job: job, descriptor: resource.descriptor)
+                return
+            }
             guard network.permits(catalog.jobs[i]) else {
                 catalog.jobs[i].status = .waitingNetwork
                 catalog.jobs[i].attempt = nil
