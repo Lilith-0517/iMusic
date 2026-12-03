@@ -1067,6 +1067,29 @@ final class PlayerService: ObservableObject {
         let quality = SettingsManager.shared.audioQuality.rawValue
         lastResolveFailure = nil
         guard !Task.isCancelled else { return nil }
+        // Tracks from other platforms have no NetEase URL to ask for: they
+        // resolve through the audio-source providers directly (the LX
+        // engine first — it is always attempted for foreign tracks, since
+        // it is their primary playback path, not an unblock).
+        if track.platform != .netease {
+            let resolution = await UnblockService.resolve(
+                track,
+                enabledSources: SettingsManager.shared.enabledAudioSourceIDs.union([.lx]),
+                excluding: []
+            )
+            guard !Task.isCancelled, let unblocked = resolution.source else { return nil }
+            let ext = unblocked.url.pathExtension.isEmpty
+                ? "mp3" : unblocked.url.pathExtension.lowercased()
+            return ResolvedSource(
+                url: unblocked.url,
+                key: EngineAudioCache.Key(trackID: track.id, level: quality,
+                                          source: "unblock:\(unblocked.displayName)",
+                                          fileExtension: ext),
+                level: nil,
+                unblockSource: unblocked.displayName,
+                isTrial: false,
+                durationMS: nil)
+        }
         var data: SongURLData?
         do {
             data = try await MusicAPI.songURLRetrying(ids: [track.id], level: quality).first
@@ -2736,6 +2759,9 @@ final class PlayerService: ObservableObject {
             applyLyrics(saved)
         }
         guard !Task.isCancelled, generation == resolveGeneration, !usesOfflineQueue else { return }
+        // Foreign tracks have no NetEase lyric to fetch (their id is a
+        // local hash, not a NetEase song id).
+        guard track.platform == .netease else { return }
         let response = try? await MusicAPI.lyric(id: track.id)
         guard !Task.isCancelled, generation == resolveGeneration, let response else { return }
         applyLyrics(response)

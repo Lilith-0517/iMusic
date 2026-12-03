@@ -730,3 +730,8 @@
 "链接格式不正确" = "Invalid URL";
 "导入 LX 格式的音源脚本（.js），为无版权歌曲和其它平台的搜索结果解析播放地址。" = "Import LX-format source scripts (.js) to resolve playback URLs for copyright-blocked songs and search results from other platforms.";
 "LX 音源脚本是洛雪音乐生态的自定义音源格式。导入后，播放无版权歌曲和其它平台的搜索结果时会先向已启用的脚本请求播放地址。脚本在本机 JavaScriptCore 中运行，代码只保存在本地。" = "LX source scripts are the custom-source format of the LX Music ecosystem. Once imported, enabled scripts are asked for a playback URL whenever a copyright-blocked song or a result from another platform is played. Scripts run in on-device JavaScriptCore and are stored only locally.";
+"网易云" = "NetEase";
+"酷我" = "Kuwo";
+"酷狗" = "Kugou";
+"QQ音乐" = "QQ Music";
+"咪咕" = "Migu";

@@ -37,12 +37,22 @@ struct AlbumRef: Codable, Hashable, Identifiable {
 
 /// The platform a track's metadata came from. Raw values are the LX source
 /// ids, so `platform.rawValue` can be handed to an LX script unchanged.
-enum TrackPlatform: String, Codable, Hashable {
+enum TrackPlatform: String, Codable, Hashable, CaseIterable {
     case netease = "wy"
     case kuwo = "kw"
     case kugou = "kg"
     case qq = "tx"
     case migu = "mg"
+
+    var displayName: String {
+        switch self {
+        case .netease: return String(localized: "网易云")
+        case .kuwo: return String(localized: "酷我")
+        case .kugou: return String(localized: "酷狗")
+        case .qq: return String(localized: "QQ音乐")
+        case .migu: return String(localized: "咪咕")
+        }
+    }
 }
 
 /// A unified track model that decodes both the "v3" song shape (`ar`/`al`/`dt`)
@@ -70,6 +80,9 @@ struct Track: Codable, Hashable, Identifiable {
     /// QQ songmid, Migu copyrightId). Nil for NetEase tracks, whose `id`
     /// is already the native id.
     let platformID: String?
+    /// Secondary platform id some LX sources need alongside the main one
+    /// (QQ Music's `strMediaMid`). Nil elsewhere.
+    let platformExtraID: String?
 
     var artistNames: String { artists.map(\.name).joined(separator: " / ") }
     var duration: TimeInterval { TimeInterval(durationMS) / 1000 }
@@ -82,7 +95,7 @@ struct Track: Codable, Hashable, Identifiable {
         case dt, duration
         case alia, alias
         case tns, fee, mv, no, cd, noCopyrightRcmd, pc, privilege
-        case platform, platformID
+        case platform, platformID, platformExtraID
     }
 
     init(from decoder: Decoder) throws {
@@ -109,6 +122,7 @@ struct Track: Codable, Hashable, Identifiable {
         embeddedPrivilege = try? c.decode(TrackPrivilege.self, forKey: .privilege)
         platform = (try? c.decode(TrackPlatform.self, forKey: .platform)) ?? .netease
         platformID = try? c.decode(String.self, forKey: .platformID)
+        platformExtraID = try? c.decode(String.self, forKey: .platformExtraID)
     }
 
     init(
@@ -127,7 +141,8 @@ struct Track: Codable, Hashable, Identifiable {
         isCloud: Bool = false,
         embeddedPrivilege: TrackPrivilege? = nil,
         platform: TrackPlatform = .netease,
-        platformID: String? = nil
+        platformID: String? = nil,
+        platformExtraID: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -145,6 +160,7 @@ struct Track: Codable, Hashable, Identifiable {
         self.embeddedPrivilege = embeddedPrivilege
         self.platform = platform
         self.platformID = platformID
+        self.platformExtraID = platformExtraID
     }
 
     /// Stable app-local id for a non-NetEase track: an FNV-1a hash of the
@@ -178,6 +194,7 @@ struct Track: Codable, Hashable, Identifiable {
         try c.encodeIfPresent(embeddedPrivilege, forKey: .privilege)
         if platform != .netease { try c.encode(platform, forKey: .platform) }
         try c.encodeIfPresent(platformID, forKey: .platformID)
+        try c.encodeIfPresent(platformExtraID, forKey: .platformExtraID)
     }
 }
 

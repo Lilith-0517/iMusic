@@ -1,0 +1,255 @@
+import Foundation
+
+/// Song search against the other platforms KMusic covers natively
+/// (findings §3): KuWo, KuGou, QQ Music and Migu, all through their
+/// public, unsigned web endpoints. Results are normalized into `Track`
+/// with the platform's native id kept in `platformID`, so playback can
+/// go through the LX engine and local playlists/favorites can store
+/// them like any other track.
+enum PlatformSearchService {
+    static func searchSongs(platform: TrackPlatform, keywords: String, limit: Int = 30) async throws -> [Track] {
+        switch platform {
+        case .netease:
+            let result = try await MusicAPI.search(keywords, type: .songs, limit: limit)
+            return result.songs ?? []
+        case .kuwo: return try await searchKuwo(keywords, limit: limit)
+        case .kugou: return try await searchKugou(keywords, limit: limit)
+        case .qq: return try await searchQQ(keywords, limit: limit)
+        case .migu: return try await searchMigu(keywords, limit: limit)
+        }
+    }
+
+    // MARK: - KuWo
+
+    private static func searchKuwo(_ keywords: String, limit: Int) async throws -> [Track] {
+        let url = "https://search.kuwo.cn/r.s?client=kt&all=\(encode(keywords))"
+            + "&uid=794762570&ver=kwplayer_ar_9.2.2.1&vipver=1&show_copyright_off=1&newver=1"
+            + "&ft=music&cluster=0&strategy=2012&encoding=utf8&rformat=json&vermerge=1&mobi=1"
+            + "&issubtitle=1&pn=0&rn=\(limit)"
+        let object = try await jsonObject(url: url, userAgent: "okhttp/3.10.0")
+        guard let list = object["abslist"] as? [[String: Any]] else {
+            throw AudioSourceProviderError.invalidResponse
+        }
+        return list.compactMap { item in
+            guard let musicRID = item["MUSICRID"] as? String,
+                  let rid = musicRID.components(separatedBy: "_").last, !rid.isEmpty,
+                  let name = item["SONGNAME"] as? String
+            else { return nil }
+            let artists = (item["ARTIST"] as? String ?? "")
+                .components(separatedBy: "&")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+                .map { ArtistRef(id: 0, name: cleaned($0)) }
+            var picUrl: String?
+            if let pic = item["web_albumpic_short"] as? String, !pic.isEmpty {
+                picUrl = "https://img1.kuwo.cn/star/albumcover/\(pic)"
+            }
+            return Track(
+                id: Track.foreignID(platform: .kuwo, platformID: rid),
+                name: cleaned(name),
+                artists: artists,
+                album: AlbumRef(
+                    id: Int(item["ALBUMID"] as? String ?? "") ?? 0,
+                    name: cleaned(item["ALBUM"] as? String ?? ""),
+                    picUrl: picUrl
+                ),
+                durationMS: (intValue(item["DURATION"]) ?? 0) * 1_000,
+                platform: .kuwo,
+                platformID: rid
+            )
+        }
+    }
+
+    // MARK: - KuGou
+
+    private static func searchKugou(_ keywords: String, limit: Int) async throws -> [Track] {
+        let url = "https://songsearch.kugou.com/song_search_v2?keyword=\(encode(keywords))"
+            + "&page=1&pagesize=\(limit)&userid=0&clientver=&platform=WebFilter"
+            + "&filter=2&iscorrection=1&privilege_filter=0&area_code=1"
+        let object = try await jsonObject(url: url, userAgent: nil)
+        guard let data = object["data"] as? [String: Any],
+              let list = data["lists"] as? [[String: Any]]
+        else { throw AudioSourceProviderError.invalidResponse }
+        return list.compactMap { item in
+            guard let hash = item["FileHash"] as? String, !hash.isEmpty,
+                  let name = item["SongName"] as? String
+            else { return nil }
+            var picUrl = item["Image"] as? String
+            picUrl = picUrl?.replacingOccurrences(of: "{size}", with: "500")
+                .replacingOccurrences(of: "http://", with: "https://")
+            if picUrl?.isEmpty == true { picUrl = nil }
+            return Track(
+                id: Track.foreignID(platform: .kugou, platformID: hash),
+                name: cleaned(name),
+                artists: [ArtistRef(id: 0, name: cleaned(item["SingerName"] as? String ?? ""))],
+                album: AlbumRef(
+                    id: Int(item["AlbumID"] as? String ?? "") ?? 0,
+                    name: cleaned(item["AlbumName"] as? String ?? ""),
+                    picUrl: picUrl
+                ),
+                durationMS: (intValue(item["Duration"]) ?? 0) * 1_000,
+                platform: .kugou,
+                platformID: hash
+            )
+        }
+    }
+
+    // MARK: - QQ Music
+
+    private static func searchQQ(_ keywords: String, limit: Int) async throws -> [Track] {
+        let body: [String: Any] = [
+            "comm": ["ct": "19", "cv": "1859", "uin": "0"],
+            "req": [
+                "method": "DoSearchForQQMusicMobile",
+                "module": "music.search.SearchCgiService",
+                "param": [
+                    "grp": 1,
+                    "num_per_page": limit,
+                    "page_num": 1,
+                    "query": keywords,
+                    "search_type": 0,
+                ],
+            ],
+        ]
+        var request = URLRequest(url: URL(string: "https://u.y.qq.com/cgi-bin/musicu.fcg")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("QQMusic 14090508(android 12)", forHTTPHeaderField: "User-Agent")
+        request.setValue("https://y.qq.com", forHTTPHeaderField: "Referer")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let object = try await jsonObject(request: request)
+        guard let req = object["req"] as? [String: Any],
+              let data = req["data"] as? [String: Any],
+              let bodyObject = data["body"] as? [String: Any],
+              let list = bodyObject["item_song"] as? [[String: Any]]
+        else { throw AudioSourceProviderError.invalidResponse }
+        return list.compactMap { item in
+            guard let mid = item["mid"] as? String, !mid.isEmpty,
+                  let name = (item["title"] as? String) ?? (item["name"] as? String)
+            else { return nil }
+            let singers = (item["singer"] as? [[String: Any]] ?? []).compactMap { singer in
+                (singer["name"] as? String).map { ArtistRef(id: 0, name: cleaned($0)) }
+            }
+            let album = item["album"] as? [String: Any]
+            let albumMid = album?["mid"] as? String
+            let picUrl = albumMid.map {
+                "https://y.gtimg.cn/music/photo_new/T002R300x300M000\($0).jpg"
+            }
+            let mediaMid = (item["file"] as? [String: Any])?["media_mid"] as? String
+            return Track(
+                id: Track.foreignID(platform: .qq, platformID: mid),
+                name: cleaned(name),
+                artists: singers,
+                album: AlbumRef(
+                    id: intValue(album?["id"]) ?? 0,
+                    name: cleaned(album?["name"] as? String ?? ""),
+                    picUrl: picUrl
+                ),
+                durationMS: (intValue(item["interval"]) ?? 0) * 1_000,
+                platform: .qq,
+                platformID: mid,
+                platformExtraID: mediaMid
+            )
+        }
+    }
+
+    // MARK: - Migu
+
+    private static func searchMigu(_ keywords: String, limit: Int) async throws -> [Track] {
+        let searchSwitch = encode("{\"song\":1,\"album\":0,\"singer\":0,\"tagSong\":1,\"mvSong\":0,\"songlist\":0,\"bestShow\":1}")
+        let url = "https://jadeite.migu.cn/music_search/v3/search/searchAll"
+            + "?uiVersion=A_music_3.6.1&text=\(encode(keywords))&pageNo=1&pageSize=\(limit)"
+            + "&searchSwitch=\(searchSwitch)&isCopyright=1"
+        let object = try await jsonObject(
+            url: url,
+            userAgent: "Mozilla/5.0 (Linux; Android 11; Mi 11 Build/RKQ1.200826.002) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.210 Mobile Safari/537.36",
+            referer: "https://m.music.migu.cn/"
+        )
+        guard let resultData = object["songResultData"] as? [String: Any],
+              let list = resultData["result"] as? [[String: Any]]
+        else { throw AudioSourceProviderError.invalidResponse }
+        return list.compactMap { item in
+            guard let copyrightId = (item["copyrightId"] as? String) ?? (item["id"] as? String),
+                  !copyrightId.isEmpty,
+                  let name = item["name"] as? String
+            else { return nil }
+            let singers = (item["singers"] as? [[String: Any]] ?? []).compactMap { singer in
+                (singer["name"] as? String).map { ArtistRef(id: 0, name: cleaned($0)) }
+            }
+            let album = (item["albums"] as? [[String: Any]])?.first
+            var picUrl = (item["imgItems"] as? [[String: Any]])?.first?["img"] as? String
+            if picUrl?.hasPrefix("http://") == true {
+                picUrl = picUrl?.replacingOccurrences(of: "http://", with: "https://")
+            }
+            return Track(
+                id: Track.foreignID(platform: .migu, platformID: copyrightId),
+                name: cleaned(name),
+                artists: singers,
+                album: AlbumRef(
+                    id: Int(album?["id"] as? String ?? "") ?? 0,
+                    name: cleaned(album?["name"] as? String ?? ""),
+                    picUrl: picUrl
+                ),
+                durationMS: durationMS(item["duration"]),
+                platform: .migu,
+                platformID: copyrightId
+            )
+        }
+    }
+
+    // MARK: - Helpers
+
+    private static func jsonObject(url: String, userAgent: String?, referer: String? = nil) async throws -> [String: Any] {
+        var request = URLRequest(url: URL(string: url)!)
+        if let userAgent { request.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
+        if let referer { request.setValue(referer, forHTTPHeaderField: "Referer") }
+        return try await jsonObject(request: request)
+    }
+
+    private static func jsonObject(request: URLRequest) async throws -> [String: Any] {
+        let (data, _) = try await URLSession.shared.data(for: request)
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw AudioSourceProviderError.invalidResponse
+        }
+        return object
+    }
+
+    private static func encode(_ value: String) -> String {
+        value.addingPercentEncoding(
+            withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+="))
+        ) ?? value
+    }
+
+    /// Platform responses mix `Int`, `Double` and numeric strings.
+    private static func intValue(_ value: Any?) -> Int? {
+        switch value {
+        case let int as Int: return int
+        case let double as Double: return Int(double)
+        case let string as String: return Int(string)
+        case let number as NSNumber: return number.intValue
+        default: return nil
+        }
+    }
+
+    /// Migu reports durations inconsistently: seconds, or an "mm:ss" string.
+    private static func durationMS(_ value: Any?) -> Int {
+        if let seconds = intValue(value) { return seconds * 1_000 }
+        if let text = value as? String {
+            let parts = text.split(separator: ":").compactMap { Int($0) }
+            if parts.count == 2 { return (parts[0] * 60 + parts[1]) * 1_000 }
+        }
+        return 0
+    }
+
+    /// Search results from these endpoints arrive with light HTML escaping.
+    private static func cleaned(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&apos;", with: "'")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .trimmingCharacters(in: .whitespaces)
+    }
+}

@@ -64,7 +64,7 @@ extension Track {
         case .kugou:
             info["hash"] = nativeID
         case .qq:
-            info["strMediaMid"] = nativeID
+            info["strMediaMid"] = platformExtraID ?? nativeID
         case .migu:
             info["copyrightId"] = nativeID
         case .netease, .kuwo:

@@ -14,6 +14,9 @@ final class SearchViewModel: ObservableObject {
 
     var query: String
     @Published var tab: Tab = .all
+    /// Which platform to search. Non-NetEase platforms only offer songs;
+    /// their results play through the LX engine / unblock providers.
+    @Published var platform: TrackPlatform = .netease
     @Published var songs: [Track] = []
     @Published var artists: [ArtistSummary] = []
     @Published var albums: [AlbumSummary] = []
@@ -32,6 +35,16 @@ final class SearchViewModel: ObservableObject {
     func setQuery(_ newQuery: String) {
         guard newQuery != query else { return }
         query = newQuery
+        resetResults()
+    }
+
+    func setPlatform(_ newPlatform: TrackPlatform) {
+        guard newPlatform != platform else { return }
+        platform = newPlatform
+        resetResults()
+    }
+
+    private func resetResults() {
         generation &+= 1
         loadedTabs.removeAll()
         loadingTabs.removeAll()
@@ -54,6 +67,13 @@ final class SearchViewModel: ObservableObject {
 
         // A failed request leaves the tab unloaded so submitting again retries
         // instead of keeping an empty result for this query.
+        if platform != .netease {
+            let result = try? await PlatformSearchService.searchSongs(
+                platform: platform, keywords: trimmed, limit: tab == .songs ? 100 : 30)
+            guard generation == requestGeneration else { return }
+            if let result { songs = result } else { loadedTabs.remove(tab) }
+            return
+        }
         switch tab {
         case .all:
             async let songsTask = try? MusicAPI.search(trimmed, type: .songs, limit: 12)
@@ -179,13 +199,30 @@ struct SearchView: View {
     }
 
     private var tabPicker: some View {
-        Picker("", selection: $model.tab) {
-            ForEach(SearchViewModel.Tab.allCases) { tab in
-                Text(LocalizedStringKey(tab.rawValue)).tag(tab)
+        VStack(spacing: 10) {
+            Picker("", selection: Binding(
+                get: { model.platform },
+                set: { newPlatform in
+                    model.setPlatform(newPlatform)
+                    Task { await model.load(tab: model.tab) }
+                }
+            )) {
+                ForEach(TrackPlatform.allCases, id: \.self) { platform in
+                    Text(platform.displayName).tag(platform)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            if model.platform == .netease {
+                Picker("", selection: $model.tab) {
+                    ForEach(SearchViewModel.Tab.allCases) { tab in
+                        Text(LocalizedStringKey(tab.rawValue)).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
         .padding(.horizontal, Theme.Layout.contentInset)
         .padding(.top, 12)
     }
@@ -208,6 +245,7 @@ struct SearchView: View {
     }
 
     private var currentEmpty: Bool {
+        if model.platform != .netease { return model.songs.isEmpty }
         switch model.tab {
         case .all: return model.songs.isEmpty && model.artists.isEmpty
         case .songs: return model.songs.isEmpty
@@ -219,6 +257,15 @@ struct SearchView: View {
 
     @ViewBuilder
     private var tabContent: some View {
+        if model.platform != .netease {
+            if model.songs.isEmpty {
+                EmptyStateView(icon: "magnifyingglass", title: "没有找到相关结果")
+                    .frame(minHeight: 300)
+            } else {
+                TrackListView(tracks: model.songs)
+                    .padding(.horizontal, Theme.Layout.contentInset - 10)
+            }
+        } else {
         switch model.tab {
         case .all:
             if !model.songs.isEmpty {
@@ -268,6 +315,7 @@ struct SearchView: View {
                 playlistCards(model.playlists)
             }
             .padding(.horizontal, Theme.Layout.contentInset)
+        }
         }
     }
 
