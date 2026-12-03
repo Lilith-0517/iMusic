@@ -7,6 +7,44 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.0.1 - 2026-12-04
+
+### Added
+
+- **iOS**: lyrics for Kugou, Kuwo, QQ Music and Migu tracks, fetched from each platform's own lyric service (including KRC decoding for Kugou); tracks without lyrics now settle on a "No lyrics" state instead of spinning forever.
+
+### Fixed
+
+- **iOS**: fixed Migu search returning no results — the search API now requires signed requests, which the app now sends.
+
+### Improved
+
+- **iOS**: removed the Roam page and all sign-in entry points; Settings is now a bottom tab, and tab pages use compact titles.
+- **iOS**: the pyncmd source is now labeled "NetEase Cloud Music", and the app's name is unified as iMusic across the UI.
+- **iOS**: the update checker now checks this repository for new releases.
+- **iOS**: removed the first-launch arithmetic quiz — the app opens straight into the main UI.
+- **iOS**: displayed lyrics no longer include punctuation marks.
+- **iOS**: main pages now use a pure-white background with light-gray cards.
+
+---
+
+### 新增
+
+- **iOS**：新增酷狗、酷我、QQ 音乐与咪咕歌曲的歌词（取自各自平台的歌词接口，含酷狗 KRC 解码）；无歌词时显示「暂无歌词」，不再无限加载。
+
+### 修复
+
+- **iOS**：修复咪咕搜索无结果——接口现已改为发送签名请求。
+
+### 改进
+
+- **iOS**：移除漫游页与全部登录入口；设置改为底部标签页，各标签页改用紧凑标题。
+- **iOS**：音源 pyncmd 更名为「网易云」；应用内名称统一为 iMusic。
+- **iOS**：检查更新改为检查本仓库的新版本。
+- **iOS**：移除首次启动的算术题，打开即进入主界面。
+- **iOS**：歌词显示去除标点符号。
+- **iOS**：主页面背景改为纯白，卡片改为浅灰。
+
 ## 1.0.0 - 2026-12-04
 
 ### Added
