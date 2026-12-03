@@ -152,7 +152,7 @@ struct LXSourceSettingsView: View {
         .task(id: store.generation) {
             registered = await LXEngineManager.shared.registeredSources()
                 .values.sorted { $0.id < $1.id }
-            engineError = await LXEngineManager.shared.lastFailureReason()
+            engineError = nil
         }
         .alert("从 URL 导入", isPresented: $showingURLImport) {
             TextField("https://…/source.js", text: $importURLText)
