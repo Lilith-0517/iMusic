@@ -320,17 +320,43 @@ private struct DownloadTaskRow: View {
                 }
                 let value = progress.values[job.id]
                 let received = value?.received ?? job.receivedBytes
-                let expected = value?.expected ?? job.expectedBytes
-                if [.downloading, .waitingNetwork, .paused].contains(job.status), expected > 0 {
-                    ProgressView(value: min(1, Double(received) / Double(expected)))
+                let expected = max(value?.expected ?? 0, job.expectedBytes)
+                let fraction = expected > 0
+                    ? min(1, max(0, Double(received) / Double(expected))) : nil
+                let statusText = job.errorMessage
+                    ?? (waitsForWiFi ? String(localized: "等待 Wi-Fi") : job.status.label)
+                let sizeText = expected > 0
+                    ? "\(ByteCountFormatter.string(fromByteCount: received, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: expected, countStyle: .file))"
+                    : nil
+                // Failed rows keep the plain error text; live and paused rows
+                // lead with their numbers instead.
+                let showsNumbers = fraction != nil && job.errorMessage == nil
+                    && ![.failed, .unavailable].contains(job.status)
+                if let fraction, [.downloading, .waitingNetwork, .paused].contains(job.status) {
+                    ProgressView(value: fraction)
                         .tint(Theme.accent).controlSize(.small)
+                } else if job.status.isWorking {
+                    // Still resolving a URL, or the total size is unknown:
+                    // an indeterminate spinner, never invented numbers.
+                    ProgressView().controlSize(.small)
                 }
                 HStack {
-                    Text(job.errorMessage ?? (waitsForWiFi ? String(localized: "等待 Wi-Fi") : job.status.label))
-                    Spacer(minLength: 8)
-                    if expected > 0 {
-                        Text("\(ByteCountFormatter.string(fromByteCount: received, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: expected, countStyle: .file))")
+                    if showsNumbers, let sizeText, let fraction {
+                        Text("\(sizeText) · \(Int((fraction * 100).rounded()))%")
                             .monospacedDigit()
+                    } else {
+                        Text(statusText)
+                    }
+                    Spacer(minLength: 8)
+                    if job.status == .downloading, let speed = progress.speeds[job.id] {
+                        Text("\(ByteCountFormatter.string(fromByteCount: Int64(speed.rounded()), countStyle: .file))/s")
+                            .monospacedDigit()
+                    } else if showsNumbers {
+                        // Numbers lead on the left, so the state (已暂停,
+                        // 等待可用网络…) reads on the right.
+                        Text(statusText)
+                    } else if let sizeText, job.status != .downloading {
+                        Text(sizeText).monospacedDigit()
                     }
                 }.font(.system(size: 11)).foregroundStyle(.secondary)
                 if waitsForWiFi {

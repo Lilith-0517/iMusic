@@ -9,6 +9,49 @@ import UIKit
 final class DownloadProgress: ObservableObject {
     struct Value { let received: Int64; let expected: Int64 }
     @Published var values: [UUID: Value] = [:]
+    /// Bytes per second over a short trailing window, per job. Nil until two
+    /// samples span enough time to mean anything, so the tasks page can show
+    /// no speed rather than a number derived from a single tick.
+    @Published private(set) var speeds: [UUID: Double] = [:]
+
+    private struct Sample { let time: Date; let received: Int64 }
+    private var samples: [UUID: [Sample]] = [:]
+    private let speedWindow: TimeInterval = 4
+    private let speedMinimumSpan: TimeInterval = 0.75
+
+    /// One transport progress tick: store the byte counts and fold the tick
+    /// into the job's rolling speed average.
+    func record(jobID: UUID, received: Int64, expected: Int64, now: Date = Date()) {
+        values[jobID] = .init(received: received, expected: expected)
+        var history = samples[jobID] ?? []
+        // A transfer that restarts from zero (new URL, discarded resume data)
+        // must not average its old bytes into the new speed.
+        if let last = history.last, received < last.received { history = [] }
+        history.append(.init(time: now, received: received))
+        history.removeAll { now.timeIntervalSince($0.time) > speedWindow }
+        samples[jobID] = history
+        if let first = history.first, let last = history.last {
+            let span = last.time.timeIntervalSince(first.time)
+            if span >= speedMinimumSpan {
+                speeds[jobID] = Double(last.received - first.received) / span
+                return
+            }
+        }
+        speeds[jobID] = nil
+    }
+
+    /// The transfer ended or was replaced; its last speed must not linger.
+    func clearSpeed(jobID: UUID) {
+        speeds[jobID] = nil
+        samples[jobID] = nil
+    }
+
+    /// Drop every trace of the given jobs (cancelled, or restarted fresh).
+    func forget(_ ids: Set<UUID>) {
+        values = values.filter { !ids.contains($0.key) }
+        speeds = speeds.filter { !ids.contains($0.key) }
+        samples = samples.filter { !ids.contains($0.key) }
+    }
 
     func fraction(for job: DownloadJob) -> Double? {
         if [.verifying, .complete].contains(job.status) { return 1 }
@@ -490,7 +533,7 @@ final class DownloadManager: ObservableObject {
         defer { batchOperations -= 1; schedule() }
         let cancelledIDs = Set(cancelled.map(\.id))
         catalog.jobs.removeAll { cancelledIDs.contains($0.id) }
-        progress.values = progress.values.filter { !cancelledIDs.contains($0.key) }
+        progress.forget(cancelledIDs)
         if !deletingTracks.isEmpty { offlineTracks.removeAll { deletingTracks.contains($0.id) } }
         publish()
         try? await persist()
@@ -718,7 +761,7 @@ final class DownloadManager: ObservableObject {
             guard current(job), let i = index(job.id) else { return }
             if resumeData == nil {
                 catalog.jobs[i].receivedBytes = 0
-                progress.values[job.id] = nil
+                progress.forget([job.id])
             }
             // Valid resume bytes already occupy disk space; reserve only what
             // is still missing, alongside the other active transfers.
@@ -743,7 +786,7 @@ final class DownloadManager: ObservableObject {
         switch event {
         case let .progress(token, received, expected):
             guard let i = index(token: token), catalog.jobs[i].accountScope == accountScope else { return }
-            progress.values[catalog.jobs[i].id] = .init(received: received, expected: expected)
+            progress.record(jobID: catalog.jobs[i].id, received: received, expected: expected)
             catalog.jobs[i].receivedBytes = received
             if catalog.jobs[i].status == .waitingNetwork, network.permits(catalog.jobs[i]) {
                 catalog.jobs[i].status = .downloading; publish()
@@ -782,6 +825,7 @@ final class DownloadManager: ObservableObject {
             catalog.jobs[i].receivedBytes = descriptor.byteCount
             catalog.jobs[i].expectedBytes = descriptor.byteCount
             progress.values[job.id] = .init(received: descriptor.byteCount, expected: descriptor.byteCount)
+            progress.clearSpeed(jobID: job.id)
             publish()
             try? await persist()
             guard current(job) else { transport.acknowledge(receipt); return }

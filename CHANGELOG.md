@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.7.1 - 2026-12-04
+
+### Improved
+
+- **iOS**: The Download Tasks progress readouts announced in 1.6.2 now actually ship — each row renders its live progress bar, downloaded / total size with a percentage, and the current speed as a short rolling average; a task still resolving its download address, or whose total size is unknown, shows an indeterminate indicator instead of invented numbers, and a paused task keeps its bar, size, and percentage.
+
+---
+
+### 改进
+
+- **iOS**：1.6.2 所公布的下载任务进度显示在本版真正落地——每行渲染实时进度条、已下载 / 总大小（含百分比），以及按短时滚动平均计算的当前速度；仍在获取下载地址、或总大小未知的任务显示不确定进度指示、不编造数字，暂停的任务保留其进度条、大小与百分比。
+
 ## 1.7.0 - 2026-12-04
 
 ### Added
