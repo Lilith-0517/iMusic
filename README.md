@@ -2,6 +2,8 @@
 
 基于 [Kumone（雲の音）](https://github.com/missuo/kumone) 魔改的个人自用音乐播放器（iOS）。
 
+作者：Puppy-ball（Lilith）与 Muse（AI 协作者）共同开发。
+
 原版 Kumone 是网易云音乐的第三方客户端，歌单与收藏都绑定网易云账号。iMusic 在它的界面与播放框架之上做了修改，让它不登录任何第三方账号也能完整使用，并接上了多平台搜索与 LX 自定义音源。
 
 ## 功能
