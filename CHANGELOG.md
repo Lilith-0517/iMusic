@@ -7,6 +7,24 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.0.0 - 2026-12-04
+
+### Added
+
+- **iOS**: iMusic 1.0.0 — first release of the iMusic mod (based on Kumone): local playlists and favorites that work without signing in to a third-party music account.
+- **iOS**: LX custom sources — import LX-format source scripts (by URL or file) for playback resolution, with automatic quality fallback.
+- **iOS**: multi-platform search across NetEase Cloud Music, Kuwo, Kugou, QQ Music and Migu; foreign-platform tracks can be favorited and added to local playlists.
+- **iOS**: custom theme color in Settings → Appearance, and the app is renamed to iMusic with a new icon.
+
+---
+
+### 新增
+
+- **iOS**：iMusic 1.0.0 —— iMusic 魔改版（基于 Kumone）的首个版本：不登录第三方音乐账号即可使用本地歌单与收藏。
+- **iOS**：LX 自定义音源——可通过 URL 或本地文件导入 LX 格式音源脚本用于播放解析，并支持音质自动降级。
+- **iOS**：多平台搜索，覆盖网易云音乐、酷我、酷狗、QQ 音乐与咪咕；外平台歌曲可收藏并加入本地歌单。
+- **iOS**：设置 → 外观可自定义主题色；应用更名为 iMusic 并更换图标。
+
 ## 0.3.38 - 2026-11-22
 
 ### Added
