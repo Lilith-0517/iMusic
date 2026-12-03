@@ -199,6 +199,14 @@ enum LyricsParser {
         merge(response.ytlrc?.lyric ?? response.tlyric?.lyric, into: \.translation)
         merge(response.yromalrc?.lyric ?? response.romalrc?.lyric, into: \.romaji)
 
+        // Displayed lyric text carries no punctuation — the clean look
+        // of upstream's plain LRC lines — so strip it here, at the one
+        // funnel every platform's lyrics pass through, before romaji
+        // and furigana are derived from the text. Timed words keep
+        // their timings: punctuation is removed from each word's text
+        // and words that held only punctuation drop out.
+        lines = lines.map(strippedOfPunctuation)
+
         // Readings are only meaningful for Japanese lyrics: fill the romaji
         // gaps the service left, annotate the kanji, and drop stray annotations on
         // everything else. Both are done here rather than in the view so a line
@@ -281,6 +289,61 @@ enum LyricsParser {
         default:
             return false
         }
+    }
+
+    /// Punctuation removed from displayed lyric text: CJK marks,
+    /// quotes and brackets, and the common ASCII marks.
+    private static let lyricPunctuation = CharacterSet(charactersIn:
+        "，。、；：？！·…—「」『』【】（）《》〈〉“”‘’" + ",.;:?!'\"()[]{}" + "～~・")
+
+    private static func removingPunctuation(from text: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        scalars.append(contentsOf: text.unicodeScalars.filter { !lyricPunctuation.contains($0) })
+        return String(scalars)
+    }
+
+    /// Punctuation removed, whitespace runs collapsed to single
+    /// spaces and the ends trimmed — for untimed text (a line without
+    /// word timings, a translation, a romaji line).
+    private static func cleanedLyricText(_ text: String) -> String {
+        removingPunctuation(from: text)
+            .components(separatedBy: .whitespaces)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    private static func cleanedOrNil(_ text: String?) -> String? {
+        guard let text else { return nil }
+        let cleaned = cleanedLyricText(text)
+        return cleaned.isEmpty ? nil : cleaned
+    }
+
+    private static func strippedOfPunctuation(_ line: LyricLine) -> LyricLine {
+        var words = line.words
+        var text = line.text
+        if let timedWords = line.words {
+            var kept: [LyricWord] = []
+            for word in timedWords {
+                let stripped = removingPunctuation(from: word.text)
+                // A word that held only punctuation disappears; a
+                // whitespace-only word is a word gap and stays, merged
+                // into the previous gap when they end up adjacent.
+                if stripped.isEmpty, !word.text.allSatisfy(\.isWhitespace) { continue }
+                if stripped.allSatisfy(\.isWhitespace),
+                   let last = kept.last, last.text.allSatisfy(\.isWhitespace) { continue }
+                kept.append(word.replacingText(stripped))
+            }
+            words = kept
+            text = kept.map(\.text).joined()
+        } else {
+            text = cleanedLyricText(line.text)
+        }
+        return LyricLine(
+            id: line.id, time: line.time, end: line.end, text: text,
+            translation: cleanedOrNil(line.translation),
+            romaji: cleanedOrNil(line.romaji),
+            furigana: line.furigana, words: words
+        )
     }
 
     private static func trimmingTrailingWhitespace(_ text: String) -> String {
