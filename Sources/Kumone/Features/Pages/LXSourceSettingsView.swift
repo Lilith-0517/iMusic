@@ -12,6 +12,19 @@ struct LXSourceSettingsView: View {
     @State private var isImporting = false
     @State private var refreshingID: UUID?
     @State private var pendingDeletion: LXSourceScript?
+    @State private var importErrorMessage: String?
+
+    /// Real-world `.js` files in the Files app often carry dynamic UTIs or
+    /// just `public.data`, which conform to neither the JavaScript UTI nor
+    /// plain text — with a narrow type list the picker shows them but taps
+    /// never select. Accept broadly here and validate after selection.
+    private static var importContentTypes: [UTType] {
+        var types: [UTType] = [.javaScript, .plainText, .text, .sourceCode, .data, .item]
+        if let js = UTType(filenameExtension: "js"), !types.contains(js) {
+            types.insert(js, at: 0)
+        }
+        return types
+    }
 
     var body: some View {
         List {
@@ -48,6 +61,14 @@ struct LXSourceSettingsView: View {
                     }
                 }
             }
+            .alert("导入失败", isPresented: Binding(
+                get: { importErrorMessage != nil },
+                set: { if !$0 { importErrorMessage = nil } }
+            )) {
+                Button("好", role: .cancel) { importErrorMessage = nil }
+            } message: {
+                Text(importErrorMessage ?? "")
+            }
         }
         .navigationTitle("LX 自定义音源")
         .alert("从 URL 导入", isPresented: $showingURLImport) {
@@ -62,7 +83,7 @@ struct LXSourceSettingsView: View {
             Text("粘贴音源脚本的直链地址（GitHub 链接会自动转换为 raw 地址）。")
         }
         .fileImporter(isPresented: $showingFileImport,
-                      allowedContentTypes: [UTType(filenameExtension: "js") ?? .plainText, .plainText]) { result in
+                      allowedContentTypes: Self.importContentTypes) { result in
             importFromFile(result)
         }
         .confirmationDialog(
@@ -147,23 +168,43 @@ struct LXSourceSettingsView: View {
     }
 
     private func importFromFile(_ result: Result<URL, Error>) {
-        guard case .success(let url) = result else { return }
-        isImporting = true
-        Task {
-            defer { isImporting = false }
-            do {
-                let accessed = url.startAccessingSecurityScopedResource()
-                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                let data = try Data(contentsOf: url)
-                guard let code = String(data: data, encoding: .utf8) else {
-                    throw LXSourceError.emptyScript
+        switch result {
+        case .failure(let error):
+            importErrorMessage = error.localizedDescription
+        case .success(let url):
+            isImporting = true
+            Task {
+                defer { isImporting = false }
+                do {
+                    let accessed = url.startAccessingSecurityScopedResource()
+                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                    let data = try Data(contentsOf: url)
+                    guard let code = String(data: data, encoding: .utf8) else {
+                        importErrorMessage = String(localized: "文件内容不是 UTF-8 文本，无法作为音源脚本导入")
+                        return
+                    }
+                    // The picker accepts broadly (see importContentTypes), so
+                    // confirm the pick really is an LX script: a `.js` file
+                    // name, or content that talks to the `lx` global.
+                    let isJSFile = url.pathExtension.lowercased() == "js"
+                    guard isJSFile || Self.looksLikeLXScript(code) else {
+                        importErrorMessage = String(localized: "所选文件不是 LX 音源脚本（.js）")
+                        return
+                    }
+                    let script = try store.add(code: code, sourceURL: nil)
+                    ToastCenter.shared.show(String(localized: "已导入音源「\(script.name)」"))
+                } catch {
+                    importErrorMessage = error.localizedDescription
                 }
-                let script = try store.add(code: code, sourceURL: nil)
-                ToastCenter.shared.show(String(localized: "已导入音源「\(script.name)」"))
-            } catch {
-                ToastCenter.shared.show(error.localizedDescription)
             }
         }
+    }
+
+    /// Light sniff for LX source scripts whose file name lost its `.js`
+    /// extension: they register with the `lx` global or carry LX metadata.
+    private static func looksLikeLXScript(_ code: String) -> Bool {
+        let markers = ["globalThis.lx", "lx.on(", "lx.send(", "@name", "musicUrl", "module.exports"]
+        return markers.contains { code.contains($0) }
     }
 
     private func refresh(_ script: LXSourceScript) {
