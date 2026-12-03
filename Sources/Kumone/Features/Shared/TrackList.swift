@@ -328,7 +328,7 @@ struct TrackRow: View {
             #endif
             let liked = account.isLiked(track.id)
             Button {
-                Task { await account.toggleLike(trackID: track.id) }
+                Task { await account.toggleLike(track: track) }
             } label: {
                 Image(systemName: liked ? "heart.fill" : "heart")
                     .font(.system(size: 12))
@@ -354,7 +354,7 @@ struct TrackRow: View {
         Divider()
         let liked = account.isLiked(track.id)
         Button(liked ? String(localized: "从「我喜欢」中移除") : String(localized: "添加到「我喜欢」")) {
-            Task { await account.toggleLike(trackID: track.id) }
+            Task { await account.toggleLike(track: track) }
         }
         Button("收藏到歌单…") {
             addToPlaylistTrack = track
@@ -362,6 +362,11 @@ struct TrackRow: View {
         if let pid = removableFromPlaylistID {
             Button("从歌单中删除", role: .destructive) {
                 Task {
+                    if AccountStore.isLocalPlaylistID(pid) {
+                        onRemoved?()
+                        ToastCenter.shared.show(String(localized: "已从歌单中删除"))
+                        return
+                    }
                     do {
                         try await MusicAPI.playlistTracks(op: "del", playlistID: pid, trackIDs: [track.id])
                         onRemoved?()
@@ -726,6 +731,88 @@ struct AddToPlaylistSheet: View {
     private var isBusy: Bool { creating || busyPlaylistID != nil }
 
     var body: some View {
+        if account.isGuestMode {
+            guestBody
+        } else {
+            accountBody
+        }
+    }
+
+    private var guestBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("收藏到歌单")
+                .font(.headline)
+                .padding(16)
+            Divider().opacity(0.4)
+            if account.localPlaylists.isEmpty {
+                EmptyStateView(icon: "music.note.list", title: "还没有创建歌单")
+                    .frame(height: 200)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 1) {
+                        ForEach(account.localPlaylists) { playlist in
+                            Button {
+                                addLocal(to: playlist)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    CachedAsyncImage(url: playlist.coverURL?.resizedImageURL(80), animated: false)
+                                        .frame(width: 36, height: 36)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(playlist.name)
+                                            .font(.system(size: 13, weight: .medium))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Text("\(playlist.trackCount) 首")
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.interactiveRow)
+                            .noFocusRing()
+                        }
+                    }
+                    .padding(8)
+                }
+                .frame(height: 280)
+            }
+            Divider().opacity(0.4)
+            HStack {
+                TextField("新建歌单", text: $newName)
+                    .textFieldStyle(.roundedBorder)
+                Button("创建并收藏") {
+                    createLocalAndAdd()
+                }
+                .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty || isBusy)
+            }
+            .padding(12)
+        }
+        .frame(width: 340)
+    }
+
+    private func addLocal(to playlist: LocalPlaylist) {
+        let added = account.addTrack(track, toLocalPlaylist: playlist.id)
+        dismiss()
+        ToastCenter.shared.show(added
+            ? String(localized: "已收藏到「\(playlist.name)」")
+            : String(localized: "歌单中已有此歌曲"))
+    }
+
+    private func createLocalAndAdd() {
+        let name = newName.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        let playlist = account.createLocalPlaylist(name: name)
+        account.addTrack(track, toLocalPlaylist: playlist.id)
+        dismiss()
+        ToastCenter.shared.show(String(localized: "已收藏到「\(name)」"))
+    }
+
+    private var accountBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("收藏到歌单")
                 .font(.headline)

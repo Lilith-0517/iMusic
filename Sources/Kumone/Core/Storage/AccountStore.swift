@@ -13,8 +13,20 @@ final class AccountStore: ObservableObject {
     @Published var likedArtists: [ArtistSummary] = []
     @Published var isBootstrapped = false
 
+    /// The on-device library (local playlists + favorites), available with
+    /// no account at all. See `LocalLibrary.swift`.
+    @Published var localPlaylists: [LocalPlaylist] = []
+    @Published var localLikedTracks: [Track] = []
+    private var localLibrary = LocalLibraryData()
+
     var isLoggedIn: Bool { MusicClient.shared.isLoggedIn && profile != nil }
     var hasAuthCookie: Bool { MusicClient.shared.isLoggedIn }
+    /// No NetEase session at all: the local library is the library.
+    var isGuestMode: Bool { !hasAuthCookie }
+    var localLikedTrackIDs: Set<Int> { Set(localLikedTracks.map(\.id)) }
+
+    static func isLocalPlaylistID(_ id: Int) -> Bool { id < 0 }
+    func localPlaylist(id: Int) -> LocalPlaylist? { localPlaylists.first { $0.id == id } }
     var authenticatedAccountID: Int? {
         guard isLoggedIn, profileBinding == MusicClient.shared.authenticationFingerprint else { return nil }
         return profile?.userId
@@ -46,6 +58,9 @@ final class AccountStore: ObservableObject {
     }
 
     private init() {
+        localLibrary = LocalLibraryStorage.shared.load()
+        localPlaylists = localLibrary.playlists
+        localLikedTracks = localLibrary.likedTracks
         if let snapshot = AccountSnapshotStorage.shared.load(fingerprint: MusicClient.shared.authenticationFingerprint) {
             profile = snapshot.profile
             likedTrackIDs = snapshot.likedTrackIDs
@@ -133,10 +148,31 @@ final class AccountStore: ObservableObject {
     }
 
     func isLiked(_ trackID: Int) -> Bool {
-        likedTrackIDs.contains(trackID)
+        if isGuestMode { return localLikedTrackIDs.contains(trackID) }
+        return likedTrackIDs.contains(trackID)
+    }
+
+    /// Callers holding the `Track` itself use this, so a guest-mode favorite
+    /// can be stored in full without a metadata round-trip.
+    func toggleLike(track: Track) async {
+        guard isGuestMode else { await toggleLike(trackID: track.id); return }
+        if localLikedTrackIDs.contains(track.id) {
+            removeLocalLike(trackID: track.id)
+        } else {
+            addLocalLike(track)
+        }
     }
 
     func toggleLike(trackID: Int) async {
+        if isGuestMode {
+            if localLikedTrackIDs.contains(trackID) {
+                removeLocalLike(trackID: trackID)
+            } else if let response = try? await MusicAPI.songDetails(ids: [trackID]),
+                      let track = response.songs.first {
+                addLocalLike(track)
+            }
+            return
+        }
         guard isLoggedIn else {
             ToastCenter.shared.show(String(localized: "登录后即可收藏歌曲"))
             return
@@ -155,6 +191,67 @@ final class AccountStore: ObservableObject {
         guard scope == offlineScope else { return }
         saveSnapshot()
         NowPlayingManager.shared.refreshLikeState()
+    }
+
+    // MARK: - Local library
+
+    private func addLocalLike(_ track: Track) {
+        guard !localLikedTrackIDs.contains(track.id) else { return }
+        localLikedTracks.insert(track, at: 0)
+        persistLocalLibrary()
+        NowPlayingManager.shared.refreshLikeState()
+    }
+
+    private func removeLocalLike(trackID: Int) {
+        guard localLikedTrackIDs.contains(trackID) else { return }
+        localLikedTracks.removeAll { $0.id == trackID }
+        persistLocalLibrary()
+        NowPlayingManager.shared.refreshLikeState()
+    }
+
+    @discardableResult
+    func createLocalPlaylist(name: String) -> LocalPlaylist {
+        let playlist = LocalPlaylist(id: localLibrary.nextPlaylistID, name: name,
+                                     tracks: [], createdAt: .now, updatedAt: .now)
+        localLibrary.nextPlaylistID -= 1
+        localPlaylists.append(playlist)
+        persistLocalLibrary()
+        return playlist
+    }
+
+    func renameLocalPlaylist(id: Int, name: String) {
+        updateLocalPlaylist(id: id) { $0.name = name }
+    }
+
+    func deleteLocalPlaylist(id: Int) {
+        localPlaylists.removeAll { $0.id == id }
+        persistLocalLibrary()
+    }
+
+    /// False when the track is already in the playlist.
+    @discardableResult
+    func addTrack(_ track: Track, toLocalPlaylist id: Int) -> Bool {
+        guard let playlist = localPlaylist(id: id), !playlist.tracks.contains(where: { $0.id == track.id })
+        else { return false }
+        updateLocalPlaylist(id: id) { $0.tracks.append(track) }
+        return true
+    }
+
+    func removeTrack(_ track: Track, fromLocalPlaylist id: Int) {
+        updateLocalPlaylist(id: id) { $0.tracks.removeAll { $0.id == track.id } }
+    }
+
+    private func updateLocalPlaylist(id: Int, _ mutate: (inout LocalPlaylist) -> Void) {
+        guard let index = localPlaylists.firstIndex(where: { $0.id == id }) else { return }
+        mutate(&localPlaylists[index])
+        localPlaylists[index].updatedAt = .now
+        persistLocalLibrary()
+    }
+
+    private func persistLocalLibrary() {
+        localLibrary.playlists = localPlaylists
+        localLibrary.likedTracks = localLikedTracks
+        LocalLibraryStorage.shared.save(localLibrary)
     }
 
     /// Revoke by default. A login another device still offers is kept alive

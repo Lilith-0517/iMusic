@@ -32,6 +32,12 @@ struct PlaylistCreator: Codable, Hashable {
     let nickname: String
     let avatarUrl: String?
 
+    init(userId: Int, nickname: String, avatarUrl: String?) {
+        self.userId = userId
+        self.nickname = nickname
+        self.avatarUrl = avatarUrl
+    }
+
     private enum CodingKeys: String, CodingKey {
         case userId, nickname, avatarUrl
     }
@@ -58,6 +64,22 @@ struct PlaylistSummary: Codable, Hashable, Identifiable {
     let specialType: Int
     let privacy: Int
     let subscribed: Bool
+
+    init(id: Int, name: String, coverURL: String?, playCount: Int, trackCount: Int,
+         updateTime: Int?, copywriter: String?, creator: PlaylistCreator?,
+         specialType: Int, privacy: Int, subscribed: Bool) {
+        self.id = id
+        self.name = name
+        self.coverURL = coverURL
+        self.playCount = playCount
+        self.trackCount = trackCount
+        self.updateTime = updateTime
+        self.copywriter = copywriter
+        self.creator = creator
+        self.specialType = specialType
+        self.privacy = privacy
+        self.subscribed = subscribed
+    }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, picUrl, coverImgUrl, playCount, playcount, trackCount

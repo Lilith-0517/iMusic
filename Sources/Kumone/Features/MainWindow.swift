@@ -363,6 +363,8 @@ struct MainWindow: View {
             if let playlist = account.likedSongsPlaylist {
                 PlaylistDetailView(playlistID: playlist.id, isLikedList: true)
                     .id(playlist.id)
+            } else if account.isGuestMode {
+                LocalLikedSongsView()
             } else {
                 loginPrompt
             }

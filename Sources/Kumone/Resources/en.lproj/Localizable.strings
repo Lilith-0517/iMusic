@@ -705,3 +705,13 @@
 "取消点赞" = "Unlike";
 "无法识别这首歌曲" = "Unable to identify this song";
 "无法识别这条评论" = "Unable to identify this comment";
+"本地歌单" = "Local Playlists";
+"歌单不存在" = "Playlist not found";
+"歌单还是空的" = "This playlist is empty";
+"重命名歌单" = "Rename Playlist";
+"重命名" = "Rename";
+"歌单已删除" = "Playlist deleted";
+"删除后无法恢复" = "This cannot be undone.";
+"还没有喜欢的歌曲" = "No liked songs yet";
+"在歌曲菜单里选「收藏到歌单…」添加" = "Add songs from a song's menu with “Add to Playlist…”";
+"点歌曲旁的红心即可收藏，不需要登录" = "Tap the heart next to a song to save it — no login needed";

@@ -77,8 +77,11 @@ struct PlaylistDetailView: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            onlineContent
+        if AccountStore.isLocalPlaylistID(playlistID) {
+            LocalPlaylistDetailView(playlistID: playlistID)
+        } else {
+            ScrollViewReader { proxy in
+                onlineContent
                 .task(id: "\(playlistID):\(account.offlineScope ?? ""):\(downloads.network.isKnown):\(downloads.network.connected)") {
                     await loadPlaylist()
                 }
@@ -125,6 +128,7 @@ struct PlaylistDetailView: View {
                     }
                     #endif
                 }
+            }
         }
     }
 

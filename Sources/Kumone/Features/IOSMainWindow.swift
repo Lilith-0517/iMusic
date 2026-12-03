@@ -685,6 +685,17 @@ struct IOSLibraryView: View {
                 }
             }
 
+            if account.isGuestMode {
+                Section("我的音乐") {
+                    NavigationLink {
+                        LocalLikedSongsView()
+                    } label: {
+                        Label("我喜欢的音乐", systemImage: "heart.fill")
+                            .foregroundStyle(Theme.accent)
+                    }
+                }
+            }
+
             if account.hasAuthCookie {
                 Section("我的音乐") {
                     if let liked = account.likedSongsPlaylist {
@@ -761,6 +772,39 @@ struct IOSLibraryView: View {
                         }
                     }
                 }
+
+                if account.isGuestMode {
+                    Section {
+                        ForEach(account.localPlaylists) { playlist in
+                            NavigationLink(value: Destination.playlist(playlist.id)) {
+                                HStack(spacing: 10) {
+                                    CachedAsyncImage(url: playlist.coverURL?.resizedImageURL(80), animated: false)
+                                        .frame(width: 32, height: 32)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(playlist.name)
+                                            .font(.system(size: 14))
+                                            .lineLimit(1)
+                                        Text("\(playlist.trackCount) 首")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    } header: {
+                        HStack {
+                            Text("本地歌单")
+                            Spacer()
+                            Button {
+                                showNewPlaylist = true
+                            } label: {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 13, weight: .semibold))
+                            }
+                        }
+                    }
+                }
             }
 
             Section {
@@ -785,6 +829,11 @@ struct IOSLibraryView: View {
                 let name = newPlaylistName.trimmingCharacters(in: .whitespaces)
                 newPlaylistName = ""
                 guard !name.isEmpty else { return }
+                if account.isGuestMode {
+                    account.createLocalPlaylist(name: name)
+                    ToastCenter.shared.show(String(localized: "歌单已创建"))
+                    return
+                }
                 Task {
                     do {
                         try await MusicAPI.createPlaylist(name: name, isPrivate: false)

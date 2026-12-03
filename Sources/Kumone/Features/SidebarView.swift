@@ -25,7 +25,30 @@ struct SidebarView: View {
 
             if !account.hasAuthCookie {
                 Section("我的") {
+                    row(.likedSongs, title: "我喜欢的音乐", icon: "heart.fill")
                     row(.downloaded, title: "已下载", icon: "arrow.down.circle.fill")
+                }
+
+                Section {
+                    ForEach(account.localPlaylists) { playlist in
+                        localPlaylistRow(playlist)
+                    }
+                } header: {
+                    HStack {
+                        Text("本地歌单")
+                        Spacer()
+                        Button {
+                            showNewPlaylist = true
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(width: 16, height: 16)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .padding(.trailing, 14)
+                    }
                 }
             }
             if account.hasAuthCookie {
@@ -95,6 +118,11 @@ struct SidebarView: View {
                 let name = newPlaylistName.trimmingCharacters(in: .whitespaces)
                 newPlaylistName = ""
                 guard !name.isEmpty else { return }
+                if account.isGuestMode {
+                    account.createLocalPlaylist(name: name)
+                    ToastCenter.shared.show(String(localized: "歌单已创建"))
+                    return
+                }
                 Task {
                     do {
                         try await MusicAPI.createPlaylist(name: name, isPrivate: false)
@@ -114,6 +142,23 @@ struct SidebarView: View {
             title: title, icon: icon, isSelected: selection == item,
             action: { selection = item }
         )
+    }
+
+    private func localPlaylistRow(_ playlist: LocalPlaylist) -> some View {
+        SidebarPlaylistRow(
+            playlist: playlist.summary,
+            isSelected: selection == .playlist(playlist.id),
+            action: { selection = .playlist(playlist.id) }
+        )
+        .contextMenu {
+            Button("播放") {
+                PlayerService.shared.play(tracks: playlist.tracks, source: .playlist(playlist.id))
+            }
+            Divider()
+            Button("删除歌单", role: .destructive) {
+                account.deleteLocalPlaylist(id: playlist.id)
+            }
+        }
     }
 
     private func playlistRow(_ playlist: PlaylistSummary) -> some View {

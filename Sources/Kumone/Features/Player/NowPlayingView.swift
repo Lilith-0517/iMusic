@@ -423,7 +423,7 @@ struct NowPlayingView: View {
             if let track = player.currentTrack {
                 let liked = account.isLiked(track.id)
                 Button {
-                    Task { await account.toggleLike(trackID: track.id) }
+                    Task { await account.toggleLike(track: track) }
                 } label: {
                     Image(systemName: liked ? "heart.fill" : "heart")
                         .font(.system(size: 20, weight: .medium))
@@ -1139,7 +1139,7 @@ struct NowPlayingView: View {
                         icon: liked ? "heart.fill" : "heart",
                         size: 15, tint: liked ? Theme.accent : nil
                     ) {
-                        Task { await account.toggleLike(trackID: track.id) }
+                        Task { await account.toggleLike(track: track) }
                     }
                     .accessibilityLabel(liked ? "取消喜欢" : "喜欢")
                 } else {
@@ -1818,7 +1818,7 @@ private struct CompactTrackHeader: View {
                 let liked = account.isLiked(track.id)
                 HStack(spacing: 0) {
                     Button {
-                        Task { await account.toggleLike(trackID: track.id) }
+                        Task { await account.toggleLike(track: track) }
                     } label: {
                         Image(systemName: liked ? "heart.fill" : "heart")
                             .font(.system(size: 21, weight: .medium))
@@ -2657,7 +2657,7 @@ private struct MinimalTrackInfoRow: View {
     private func favoriteButton(for track: Track) -> some View {
         let liked = account.isLiked(track.id)
         return Button {
-            Task { await account.toggleLike(trackID: track.id) }
+            Task { await account.toggleLike(track: track) }
         } label: {
             Image(systemName: liked ? "heart.fill" : "heart")
                 .font(.system(size: 22, weight: .medium))
