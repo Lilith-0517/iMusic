@@ -224,8 +224,10 @@ final class AccountStore: ObservableObject {
     }
 
     func deleteLocalPlaylist(id: Int) {
+        let coverFileName = localPlaylist(id: id)?.customCoverFileName
         localPlaylists.removeAll { $0.id == id }
         persistLocalLibrary()
+        PlaylistCoverStore.remove(fileName: coverFileName)
     }
 
     /// False when the track is already in the playlist.
@@ -233,12 +235,72 @@ final class AccountStore: ObservableObject {
     func addTrack(_ track: Track, toLocalPlaylist id: Int) -> Bool {
         guard let playlist = localPlaylist(id: id), !playlist.tracks.contains(where: { $0.id == track.id })
         else { return false }
-        updateLocalPlaylist(id: id) { $0.tracks.append(track) }
+        updateLocalPlaylist(id: id) { playlist in
+            playlist.tracks.append(track)
+            var addedAt = playlist.addedAtByTrackID ?? [:]
+            addedAt[track.id] = Date().timeIntervalSince1970
+            playlist.addedAtByTrackID = addedAt
+        }
         return true
     }
 
     func removeTrack(_ track: Track, fromLocalPlaylist id: Int) {
-        updateLocalPlaylist(id: id) { $0.tracks.removeAll { $0.id == track.id } }
+        updateLocalPlaylist(id: id) { playlist in
+            playlist.tracks.removeAll { $0.id == track.id }
+            playlist.addedAtByTrackID?[track.id] = nil
+        }
+    }
+
+    /// Batch removal from the detail page's multi-select mode.
+    func removeTracks(withIDs ids: Set<Int>, fromLocalPlaylist id: Int) {
+        guard !ids.isEmpty else { return }
+        updateLocalPlaylist(id: id) { playlist in
+            playlist.tracks.removeAll { ids.contains($0.id) }
+            for trackID in ids { playlist.addedAtByTrackID?[trackID] = nil }
+        }
+    }
+
+    /// Persists the detail page's sort choice on the playlist record.
+    func setLocalPlaylistSort(id: Int, sort: LocalPlaylistSort) {
+        updateLocalPlaylist(id: id) { $0.sortOrder = sort }
+    }
+
+    /// Manual drag-reorder: rewrites the stored order itself (the only
+    /// sort operation that does), leaving any unmentioned tracks in
+    /// their relative order at the end.
+    func reorderLocalPlaylist(id: Int, orderedTrackIDs: [Int]) {
+        updateLocalPlaylist(id: id) { playlist in
+            let byID = Dictionary(playlist.tracks.map { ($0.id, $0) },
+                                  uniquingKeysWith: { first, _ in first })
+            var seen = Set<Int>()
+            var reordered: [Track] = []
+            for trackID in orderedTrackIDs where seen.insert(trackID).inserted {
+                if let track = byID[trackID] { reordered.append(track) }
+            }
+            for track in playlist.tracks where !seen.contains(track.id) {
+                reordered.append(track)
+            }
+            playlist.tracks = reordered
+        }
+    }
+
+    /// Stores a user-picked cover image for the playlist. False when the
+    /// data is not a readable image.
+    @discardableResult
+    func setLocalPlaylistCover(id: Int, imageData: Data) -> Bool {
+        guard let fileName = PlaylistCoverStore.save(imageData: imageData, playlistID: id)
+        else { return false }
+        let oldFileName = localPlaylist(id: id)?.customCoverFileName
+        updateLocalPlaylist(id: id) { $0.customCoverFileName = fileName }
+        if oldFileName != fileName { PlaylistCoverStore.remove(fileName: oldFileName) }
+        return true
+    }
+
+    /// Removes the custom cover, back to the first track's artwork.
+    func removeLocalPlaylistCover(id: Int) {
+        let oldFileName = localPlaylist(id: id)?.customCoverFileName
+        updateLocalPlaylist(id: id) { $0.customCoverFileName = nil }
+        PlaylistCoverStore.remove(fileName: oldFileName)
     }
 
     private func updateLocalPlaylist(id: Int, _ mutate: (inout LocalPlaylist) -> Void) {

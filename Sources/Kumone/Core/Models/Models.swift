@@ -554,6 +554,9 @@ extension String {
     /// Image CDN resize convention: `<picUrl>?param=<W>y<H>`.
     /// Also upgrades `http:` to `https:`.
     func resizedImageURL(_ size: Int) -> URL? {
+        // Local files (e.g. custom playlist covers) have no CDN to ask
+        // for a resize; the image cache downscales on decode instead.
+        if hasPrefix("file://") { return URL(string: self) }
         guard var components = URLComponents(string: self) else { return nil }
         if components.scheme == "http" { components.scheme = "https" }
         // Replacing a previous size keeps the CDN and local decoder in sync;

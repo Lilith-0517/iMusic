@@ -7,6 +7,26 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.3.0 - 2026-12-04
+
+### Added
+
+- **iOS**: Local playlists can import whole playlists — paste a NetEase or QQ Music share link (or the playlist ID), or a plain-text list with one song per line (`歌名 - 歌手` or just the title); every song is searched across the enabled platforms and matched to its best playable copy (playable first, then the original version over Live/cover/instrumental takes, then copies with lyrics, then the highest quality), songs already in the playlist are skipped, and the result sheet reports imported / skipped / not-found counts and names every song no source could serve.
+- **iOS**: Local playlists have an edit sheet (pencil on the detail page) — rename the playlist and set a custom cover from the photo library or a file (stored locally, shown on the detail page and in the Library list, removable back to the first track's artwork), with playlist deletion (with confirmation) in the same sheet.
+- **iOS**: Local playlist tracks can be sorted from the detail page — default (stored) order, title A–Z / Z–A and artist A–Z / Z–A with pinyin-aware comparison, album A–Z, added time (newest / oldest first; entries added before timestamps existed fall back to their stored position), and duration (short→long / long→short); the choice persists per playlist, non-manual sorts are views that never rewrite the stored order, and manual drag-reordering in the reorder sheet is the one action that writes it back.
+- **iOS**: The local playlist header gains 随机播放 beside 播放全部 — it switches the player's own shuffle mode on and starts the displayed (sorted/filtered) order from a random track, while 播放全部 stays sequential in the displayed order.
+- **iOS**: Local playlist management — multi-select mode on the detail page (checkboxes, select-all, one batch 移出歌单 action), an in-playlist search field filtering by title/artist/album in the active sort order, and per-track removal from the row context menu as before.
+
+---
+
+### 新增
+
+- **iOS**：本地歌单支持「导入歌单」——粘贴网易云或 QQ 音乐的分享链接（或歌单 ID），或一行一首的文本清单（「歌名 - 歌手」或只写歌名）；每首歌会在已启用的各平台搜索并匹配最佳可播版本（先可播放，再原唱优先于 Live/翻唱/伴奏/纯音乐等版本，再优先有歌词，最后比音质），歌单里已有的自动跳过，结果页会报告已导入 / 已跳过 / 未找到的数量，并逐首列出没有可用音源的歌曲。
+- **iOS**：本地歌单新增编辑页（详情页右上角铅笔）——可重命名，可从相册或文件设置自定义封面（保存在本机，显示于详情页与「我的」歌单列表，可移除恢复为第一首歌的封面），同一页内可删除歌单（带确认）。
+- **iOS**：本地歌单可排序——默认顺序、标题 A–Z / Z–A、歌手 A–Z / Z–A（中文按拼音比较）、专辑 A–Z、加入时间（最新/最早在前；没有时间戳的老条目按原存储位置排序）、时长（短→长 / 长→短）；排序选择按歌单保存，非手动排序只是视图、不会改动存储顺序，只有手动排序页里的拖拽重排会写回存储顺序。
+- **iOS**：本地歌单页头在「播放全部」旁新增「随机播放」——打开播放器自身的随机模式并从随机一首开始播放当前显示（排序/筛选后）的列表，「播放全部」仍按显示顺序顺序播放。
+- **iOS**：本地歌单管理补齐——详情页多选模式（勾选、全选、一次批量「移出歌单」）、歌单内搜索（按标题/歌手/专辑过滤，保持当前排序）、单曲仍可从右键/长按菜单移出歌单。
+
 ## 1.2.0 - 2026-12-04
 
 ### Added

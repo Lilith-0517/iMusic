@@ -4,6 +4,11 @@ import SwiftUI
 /// scaffold as the online detail view, but the tracks come from
 /// `AccountStore`'s local library and every edit stays on the device —
 /// no NetEase account is involved at any point.
+///
+/// The page shows `playlist.displayedTracks()`: the stored order, or
+/// the persisted sort order as a view over it. Search filters that
+/// display (order preserved); playback — row taps, 播放全部 and
+/// 随机播放 — follows what is on screen.
 struct LocalPlaylistDetailView: View {
     let playlistID: Int
 
@@ -13,20 +18,43 @@ struct LocalPlaylistDetailView: View {
     @State private var showRename = false
     @State private var renameText = ""
     @State private var showDeleteConfirm = false
+    @State private var showImport = false
+    @State private var showEdit = false
+    @State private var showReorder = false
+    @State private var searchText = ""
+    @State private var isSelecting = false
+    @State private var selectedIDs: Set<Int> = []
 
     private var playlist: LocalPlaylist? { account.localPlaylist(id: playlistID) }
 
+    /// Sorted view of the stored tracks (the active sort order).
+    private var displayedTracks: [Track] { playlist?.displayedTracks() ?? [] }
+
+    /// The sorted view after the in-playlist search filter.
+    private var visibleTracks: [Track] {
+        guard let query = TrackSearch.query(searchText) else { return displayedTracks }
+        return displayedTracks.filter { TrackSearch.matches($0, query: query) }
+    }
+
     var body: some View {
-        TrackListScrollView(trackIDs: playlist?.tracks.map(\.id) ?? []) {
+        TrackListScrollView(trackIDs: visibleTracks.map(\.id)) {
             VStack(alignment: .leading, spacing: 20) {
                 if let playlist {
                     header(playlist)
                         .padding(.horizontal, Theme.Layout.contentInset)
                         .padding(.top, 16)
+                    if !playlist.tracks.isEmpty {
+                        searchField
+                            .padding(.horizontal, Theme.Layout.contentInset)
+                    }
                     if playlist.tracks.isEmpty {
                         EmptyStateView(icon: "music.note.list", title: "歌单还是空的",
-                                       subtitle: "在歌曲菜单里选「收藏到歌单…」添加")
+                                       subtitle: "在歌曲菜单里选「收藏到歌单…」添加，或用右上角菜单「导入歌单」批量导入")
                             .frame(minHeight: 300)
+                    } else if visibleTracks.isEmpty {
+                        EmptyStateView(icon: "magnifyingglass", title: "没有匹配的歌曲",
+                                       subtitle: "换个关键词试试")
+                            .frame(minHeight: 200)
                     }
                 } else {
                     EmptyStateView(icon: "music.note.list", title: "歌单不存在")
@@ -34,40 +62,72 @@ struct LocalPlaylistDetailView: View {
                 }
             }
         } rows: { layout in
-            if let playlist {
+            if playlist != nil {
                 TrackListView(
-                    tracks: playlist.tracks,
+                    tracks: visibleTracks,
                     source: .playlist(playlistID),
                     removableFromPlaylistID: playlistID,
                     onRemoved: { account.removeTrack($0, fromLocalPlaylist: playlistID) },
+                    selection: isSelecting ? $selectedIDs : nil,
                     layout: layout,
-                    queue: playlist.tracks
+                    queue: displayedTracks
                 )
                 .padding(.horizontal, Theme.Layout.contentInset - 10)
             }
         } footer: {
             PlayerClearanceSpacer()
         }
+        .safeAreaInset(edge: .bottom) {
+            if isSelecting { batchBar }
+        }
         .navigationTitle(playlist?.name ?? "")
         .toolbar {
             if playlist != nil {
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button {
-                            renameText = playlist?.name ?? ""
-                            showRename = true
-                        } label: {
-                            Label("重命名", systemImage: "pencil")
-                        }
-                        Button(role: .destructive) {
-                            showDeleteConfirm = true
-                        } label: {
-                            Label("删除歌单", systemImage: "trash")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
+                if isSelecting {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("完成") { exitSelection() }
+                            .fontWeight(.semibold)
                     }
-                    .accessibilityLabel("更多")
+                } else {
+                    ToolbarItem(placement: .primaryAction) {
+                        sortMenu
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            showEdit = true
+                        } label: {
+                            Image(systemName: "pencil")
+                        }
+                        .accessibilityLabel("编辑歌单")
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu {
+                            Button {
+                                renameText = playlist?.name ?? ""
+                                showRename = true
+                            } label: {
+                                Label("重命名", systemImage: "pencil")
+                            }
+                            Button {
+                                showImport = true
+                            } label: {
+                                Label("导入歌单", systemImage: "square.and.arrow.down")
+                            }
+                            Button {
+                                isSelecting = true
+                            } label: {
+                                Label("多选管理", systemImage: "checklist")
+                            }
+                            Button(role: .destructive) {
+                                showDeleteConfirm = true
+                            } label: {
+                                Label("删除歌单", systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                        }
+                        .accessibilityLabel("更多")
+                    }
                 }
             }
         }
@@ -90,7 +150,116 @@ struct LocalPlaylistDetailView: View {
         } message: {
             Text("删除后无法恢复")
         }
+        .sheet(isPresented: $showImport) {
+            PlaylistImportView(playlistID: playlistID)
+        }
+        .sheet(isPresented: $showEdit) {
+            LocalPlaylistEditView(playlistID: playlistID, onDeleted: { dismiss() })
+        }
+        .sheet(isPresented: $showReorder) {
+            LocalPlaylistReorderView(playlistID: playlistID)
+        }
+        .onChange(of: playlist?.tracks.count) { _ in
+            // Keep the selection honest when tracks leave by other paths.
+            if isSelecting {
+                selectedIDs.formIntersection(Set(displayedTracks.map(\.id)))
+            }
+        }
     }
+
+    // MARK: Sort
+
+    private var sortMenu: some View {
+        Menu {
+            ForEach(LocalPlaylistSort.allCases, id: \.self) { option in
+                Button {
+                    account.setLocalPlaylistSort(id: playlistID, sort: option)
+                } label: {
+                    if playlist?.effectiveSort == option {
+                        Label(option.title, systemImage: "checkmark")
+                    } else {
+                        Text(option.title)
+                    }
+                }
+            }
+            Divider()
+            Button {
+                showReorder = true
+            } label: {
+                Label("手动排序", systemImage: "line.3.horizontal")
+            }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+        }
+        .accessibilityLabel("排序")
+    }
+
+    // MARK: Search
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .font(.system(size: 13))
+            TextField("搜索歌单内歌曲", text: $searchText)
+                .font(.system(size: 14))
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .autocorrectionDisabled()
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除搜索")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.secondary.opacity(0.12), in: Capsule())
+    }
+
+    // MARK: Multi-select
+
+    private var batchBar: some View {
+        HStack(spacing: 16) {
+            Button(selectedIDs.count == visibleTracks.count && !visibleTracks.isEmpty
+                   ? "取消全选" : "全选") {
+                if selectedIDs.count == visibleTracks.count {
+                    selectedIDs.removeAll()
+                } else {
+                    selectedIDs = Set(visibleTracks.map(\.id))
+                }
+            }
+            .font(.system(size: 14))
+            Spacer()
+            Text("已选 \(selectedIDs.count) 首")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+            Button("移出歌单", role: .destructive) {
+                let count = selectedIDs.count
+                account.removeTracks(withIDs: selectedIDs, fromLocalPlaylist: playlistID)
+                ToastCenter.shared.show(String(localized: "已移出 \(count) 首"))
+                exitSelection()
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .disabled(selectedIDs.isEmpty)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(.bar)
+    }
+
+    private func exitSelection() {
+        isSelecting = false
+        selectedIDs.removeAll()
+    }
+
+    // MARK: Header
 
     private func header(_ playlist: LocalPlaylist) -> some View {
         HStack(spacing: 16) {
@@ -105,21 +274,46 @@ struct LocalPlaylistDetailView: View {
                 Text("\(playlist.trackCount) 首 · 本地歌单")
                     .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
-                Button {
-                    player.play(tracks: playlist.tracks, source: .playlist(playlistID))
-                } label: {
-                    Label("播放全部", systemImage: "play.fill")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                        .background(Theme.accentGradient, in: Capsule())
+                HStack(spacing: 10) {
+                    Button {
+                        player.play(tracks: visibleTracks, source: .playlist(playlistID))
+                    } label: {
+                        Label("播放全部", systemImage: "play.fill")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(Theme.accentGradient, in: Capsule())
+                    }
+                    .buttonStyle(.pressable)
+                    Button {
+                        playShuffled()
+                    } label: {
+                        Label("随机播放", systemImage: "shuffle")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(Color.secondary.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.pressable)
                 }
-                .buttonStyle(.pressable)
-                .disabled(playlist.tracks.isEmpty)
+                .disabled(visibleTracks.isEmpty)
                 .padding(.top, 2)
             }
             Spacer(minLength: 0)
         }
+    }
+
+    /// 随机播放 rides the player's own shuffle machinery: turn shuffle
+    /// on (the NowPlaying shuffle button lights up too), then hand the
+    /// player the displayed order with a random start — its reshuffle
+    /// does the rest. 播放全部 above never touches the shuffle state.
+    private func playShuffled() {
+        let tracks = visibleTracks
+        guard !tracks.isEmpty else { return }
+        if !player.shuffleEnabled { player.toggleShuffle() }
+        player.play(tracks: tracks, source: .playlist(playlistID),
+                    startAt: tracks.randomElement())
     }
 }

@@ -1,4 +1,96 @@
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+/// How a local playlist's tracks are ordered on screen. Only the stored
+/// order (`.defaultOrder`) is real data; every other case is a view over
+/// it, recomputed on display, so sorting can never destroy the order the
+/// user arranged by hand. Manual drag-reordering writes the stored order
+/// itself and then displays as `.defaultOrder`.
+enum LocalPlaylistSort: String, Codable, Hashable, CaseIterable {
+    case defaultOrder
+    case titleAsc, titleDesc
+    case artistAsc, artistDesc
+    case albumAsc
+    case addedNewest, addedOldest
+    case durationAsc, durationDesc
+
+    var title: String {
+        switch self {
+        case .defaultOrder: return String(localized: "默认顺序")
+        case .titleAsc: return String(localized: "标题 A–Z")
+        case .titleDesc: return String(localized: "标题 Z–A")
+        case .artistAsc: return String(localized: "歌手 A–Z")
+        case .artistDesc: return String(localized: "歌手 Z–A")
+        case .albumAsc: return String(localized: "专辑 A–Z")
+        case .addedNewest: return String(localized: "加入时间：最新在前")
+        case .addedOldest: return String(localized: "加入时间：最早在前")
+        case .durationAsc: return String(localized: "时长：短→长")
+        case .durationDesc: return String(localized: "时长：长→短")
+        }
+    }
+}
+
+/// Pinyin-aware text comparison for Chinese titles/artists/albums: the
+/// `zh_Hans` ICU collation orders Chinese characters by pinyin, where a
+/// raw unicode comparison would order them by codepoint (stroke/radical
+/// order), which reads as random to a Chinese user.
+enum PinyinTextCompare {
+    static func compare(_ a: String, _ b: String) -> ComparisonResult {
+        a.compare(b, options: [.caseInsensitive, .diacriticInsensitive],
+                  locale: Locale(identifier: "zh_Hans"))
+    }
+
+    static func ascending(_ a: String, _ b: String) -> Bool {
+        compare(a, b) == .orderedAscending
+    }
+}
+
+/// On-disk storage for user-picked playlist covers: the picked image is
+/// decoded, downscaled and re-encoded as JPEG here, so the playlist
+/// record only carries a file name and the original (possibly a 20 MB
+/// photo) is never copied into the library.
+enum PlaylistCoverStore {
+    static var directory: URL {
+        KumonePaths.applicationSupport.appendingPathComponent("playlist-covers", isDirectory: true)
+    }
+
+    static func fileURL(for fileName: String) -> URL {
+        directory.appendingPathComponent(fileName)
+    }
+
+    /// Stores `imageData` as the cover for `playlistID`; returns the file
+    /// name to keep on the record, or nil when the data is not a readable
+    /// image. Each save gets a fresh file name so image caches keyed by
+    /// URL can never serve the previous cover for the new one.
+    static func save(imageData: Data, playlistID: Int) -> String? {
+        guard let source = CGImageSourceCreateWithData(imageData as CFData, nil) else { return nil }
+        let thumbnailOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 800,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        let image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions as CFDictionary)
+            ?? CGImageSourceCreateImageAtIndex(source, 0, nil)
+        guard let image else { return nil }
+        let fileName = "cover-\(playlistID)-\(UUID().uuidString.prefix(8)).jpg"
+        let url = fileURL(for: fileName)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard let destination = CGImageDestinationCreateWithURL(
+            url as CFURL, UTType.jpeg.identifier as CFString, 1, nil
+        ) else { return nil }
+        CGImageDestinationAddImage(destination, image,
+                                   [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return fileName
+    }
+
+    static func remove(fileName: String?) {
+        guard let fileName else { return }
+        try? FileManager.default.removeItem(at: fileURL(for: fileName))
+    }
+}
 
 /// A playlist that lives only on this device — the KMusic-style local
 /// library. Full `Track` objects are kept in a Codable JSON file, so local
@@ -9,9 +101,87 @@ struct LocalPlaylist: Codable, Hashable, Identifiable {
     var tracks: [Track]
     var createdAt: Date
     var updatedAt: Date
+    /// File name (inside `PlaylistCoverStore.directory`) of the user's
+    /// custom cover image. Optional so library files written before
+    /// custom covers existed decode unchanged.
+    var customCoverFileName: String? = nil
+    /// When each track was added, keyed by track id (seconds since
+    /// 1970). Optional for the same backward-compatibility reason:
+    /// entries without a timestamp fall back to their stored position
+    /// when sorting by added time (see `addedAtValue`).
+    var addedAtByTrackID: [Int: TimeInterval]? = nil
+    /// The sort order chosen on the detail page; nil means 默认顺序.
+    var sortOrder: LocalPlaylistSort? = nil
 
     var trackCount: Int { tracks.count }
-    var coverURL: String? { tracks.first?.album.picUrl }
+
+    /// The cover to display: the custom cover (as a file URL) when one
+    /// is set, otherwise the first track's artwork.
+    var coverURL: String? {
+        if let customCoverFileName {
+            return PlaylistCoverStore.fileURL(for: customCoverFileName).absoluteString
+        }
+        return tracks.first?.album.picUrl
+    }
+
+    var effectiveSort: LocalPlaylistSort { sortOrder ?? .defaultOrder }
+
+    /// The effective added-at key for a track. Entries recorded before
+    /// timestamps existed get a small synthetic key from their stored
+    /// position, so they keep their relative order in both directions
+    /// and sort as "older" than anything added since (real timestamps
+    /// are ~1.7e9, positions are tiny by construction).
+    func addedAtValue(for track: Track, storedIndex: Int) -> TimeInterval {
+        addedAtByTrackID?[track.id] ?? TimeInterval(storedIndex + 1)
+    }
+
+    /// The tracks in the order the detail page should show (and play):
+    /// the stored order for `.defaultOrder`, a sorted view otherwise.
+    /// Every comparison ends with the stored index as tie-breaker, so
+    /// the result is deterministic and stable.
+    func displayedTracks() -> [Track] {
+        let sort = effectiveSort
+        guard sort != .defaultOrder else { return tracks }
+        let indexed = Array(tracks.enumerated())
+        func byString(_ key: @escaping (Track) -> String, ascending: Bool) -> [Track] {
+            indexed.sorted { a, b in
+                let order = PinyinTextCompare.compare(key(a.element), key(b.element))
+                if order != .orderedSame { return ascending ? order == .orderedAscending : order == .orderedDescending }
+                return a.offset < b.offset
+            }.map(\.element)
+        }
+        switch sort {
+        case .defaultOrder:
+            return tracks
+        case .titleAsc:
+            return byString({ $0.name }, ascending: true)
+        case .titleDesc:
+            return byString({ $0.name }, ascending: false)
+        case .artistAsc:
+            return byString({ $0.artists.first?.name ?? "" }, ascending: true)
+        case .artistDesc:
+            return byString({ $0.artists.first?.name ?? "" }, ascending: false)
+        case .albumAsc:
+            return byString({ $0.album.name }, ascending: true)
+        case .addedNewest, .addedOldest:
+            let ascending = sort == .addedOldest
+            return indexed.sorted { a, b in
+                let ka = addedAtValue(for: a.element, storedIndex: a.offset)
+                let kb = addedAtValue(for: b.element, storedIndex: b.offset)
+                if ka != kb { return ascending ? ka < kb : ka > kb }
+                return a.offset < b.offset
+            }.map(\.element)
+        case .durationAsc, .durationDesc:
+            let ascending = sort == .durationAsc
+            return indexed.sorted { a, b in
+                if a.element.durationMS != b.element.durationMS {
+                    return ascending ? a.element.durationMS < b.element.durationMS
+                                     : a.element.durationMS > b.element.durationMS
+                }
+                return a.offset < b.offset
+            }.map(\.element)
+        }
+    }
 
     /// The sidebar/list shape, so local playlists render anywhere account
     /// playlists do.
