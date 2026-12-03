@@ -251,8 +251,7 @@ final class SettingsManager: ObservableObject {
         didSet { UserDefaults.standard.set(verbatimLyrics, forKey: Keys.verbatimLyrics) }
     }
 
-    /// Legacy toggle kept for preference sync; unblock matching is always
-    /// on and no longer gated by this value.
+    /// Resolve gray tracks from third-party sources (unblock-style).
     @Published var enableUnblock: Bool {
         didSet { UserDefaults.standard.set(enableUnblock, forKey: Keys.unblock) }
     }
@@ -268,9 +267,7 @@ final class SettingsManager: ObservableObject {
     }
 
     var canResolveUnblockedTracks: Bool {
-        // Unblock matching is always on (the Settings toggle was removed);
-        // it only needs at least one enabled source to resolve through.
-        !enabledAudioSourceIDs.isEmpty
+        enableUnblock && !enabledAudioSourceIDs.isEmpty
     }
 
     /// Floating desktop lyrics window (LyricsX-style).
