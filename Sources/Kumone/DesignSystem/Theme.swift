@@ -2,14 +2,18 @@ import SwiftUI
 
 /// Design tokens: color, radius, spacing, layout metrics.
 enum Theme {
-    /// Accent red, tuned slightly warmer for macOS.
-    static let accent = Color(red: 0.925, green: 0.286, blue: 0.286) // #EC4949
-    static let accentDeep = Color(red: 0.788, green: 0.161, blue: 0.161) // #C92929
+    /// The accent color — user-customizable in 设置 → 外观 → 主题色
+    /// (`AppThemeStore`); the default is the original #EC4949 red, with
+    /// #C92929 / #F85B5B as its deep and gradient-top companions.
+    static var accent: Color { AppThemeStore.color(AppThemeStore.storedComponents()) }
+    static var accentDeep: Color { AppThemeStore.deepColor(AppThemeStore.storedComponents()) }
 
-    static let accentGradient = LinearGradient(
-        colors: [Color(red: 0.973, green: 0.357, blue: 0.357), accentDeep],
-        startPoint: .topLeading, endPoint: .bottomTrailing
-    )
+    static var accentGradient: LinearGradient {
+        LinearGradient(
+            colors: [AppThemeStore.topColor(AppThemeStore.storedComponents()), accentDeep],
+            startPoint: .topLeading, endPoint: .bottomTrailing
+        )
+    }
 
     enum Radius {
         static let badge: CGFloat = 4

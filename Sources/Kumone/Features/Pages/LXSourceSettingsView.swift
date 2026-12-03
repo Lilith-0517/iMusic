@@ -1,5 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(iOS)
+import UIKit
+#endif
 
 /// Settings page for LX custom sources: import `.js` scripts by URL or
 /// file, enable/disable them, refresh URL-imported ones, delete them.
@@ -13,6 +16,17 @@ struct LXSourceSettingsView: View {
     @State private var refreshingID: UUID?
     @State private var pendingDeletion: LXSourceScript?
     @State private var importErrorMessage: String?
+    /// What the running scripts actually registered on `inited`, loaded
+    /// from the engine — makes silent init failures visible right here.
+    @State private var registered: [LXRegisteredSource] = []
+    @State private var engineError: String?
+
+    private static var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+    }
+    private static var appBuild: String {
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+    }
 
     /// Real-world `.js` files in the Files app often carry dynamic UTIs or
     /// just `public.data`, which conform to neither the JavaScript UTI nor
@@ -38,6 +52,45 @@ struct LXSourceSettingsView: View {
                 }
             } footer: {
                 Text("LX 音源脚本是洛雪音乐生态的自定义音源格式。导入后，播放无版权歌曲和其它平台的搜索结果时会先向已启用的脚本请求播放地址。脚本在本机 JavaScriptCore 中运行，代码只保存在本地。")
+            }
+
+            if !store.scripts.isEmpty {
+                Section("脚本已注册的音源") {
+                    if registered.isEmpty {
+                        Text(engineError ?? "脚本尚未注册任何音源（可能初始化失败）")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(registered, id: \.id) { source in
+                            HStack {
+                                Text(source.name)
+                                Spacer()
+                                Text("\(source.id) · \(source.qualitys.joined(separator: "/"))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        if let engineError {
+                            Text(engineError)
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                            .lineLimit(3)
+                        }
+                    }
+                } footer: {
+                    Text("脚本运行时通过 inited 注册的平台与音质。列表为空或有错误说明，说明脚本没有正常初始化。")
+                }
+            }
+
+            Section {
+                HStack {
+                    Text("构建版本")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(Self.appVersion) (\(Self.appBuild))")
+                        .foregroundStyle(.secondary)
+                }
+                .font(.caption)
             }
 
             Section {
@@ -71,6 +124,11 @@ struct LXSourceSettingsView: View {
             }
         }
         .navigationTitle("LX 自定义音源")
+        .task(id: store.generation) {
+            registered = await LXEngineManager.shared.registeredSources()
+                .values.sorted { $0.id < $1.id }
+            engineError = await LXEngineManager.shared.lastFailureReason()
+        }
         .alert("从 URL 导入", isPresented: $showingURLImport) {
             TextField("https://…/source.js", text: $importURLText)
                 #if os(iOS)
@@ -82,10 +140,21 @@ struct LXSourceSettingsView: View {
         } message: {
             Text("粘贴音源脚本的直链地址（GitHub 链接会自动转换为 raw 地址）。")
         }
+        #if os(iOS)
+        // SwiftUI's .fileImporter proved unreliable in this view (the
+        // picker opened but taps never selected, with any content-type
+        // list) — present a real UIDocumentPickerViewController instead.
+        // `asCopy` hands us a plain local file, no security scope needed.
+        .sheet(isPresented: $showingFileImport) {
+            DocumentPicker { url in importPickedFile(url) }
+                .ignoresSafeArea()
+        }
+        #else
         .fileImporter(isPresented: $showingFileImport,
                       allowedContentTypes: Self.importContentTypes) { result in
             importFromFile(result)
         }
+        #endif
         .confirmationDialog(
             "删除音源「\(pendingDeletion?.name ?? "")」？",
             isPresented: Binding(
@@ -172,30 +241,34 @@ struct LXSourceSettingsView: View {
         case .failure(let error):
             importErrorMessage = error.localizedDescription
         case .success(let url):
-            isImporting = true
-            Task {
-                defer { isImporting = false }
-                do {
-                    let accessed = url.startAccessingSecurityScopedResource()
-                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                    let data = try Data(contentsOf: url)
-                    guard let code = String(data: data, encoding: .utf8) else {
-                        importErrorMessage = String(localized: "文件内容不是 UTF-8 文本，无法作为音源脚本导入")
-                        return
-                    }
-                    // The picker accepts broadly (see importContentTypes), so
-                    // confirm the pick really is an LX script: a `.js` file
-                    // name, or content that talks to the `lx` global.
-                    let isJSFile = url.pathExtension.lowercased() == "js"
-                    guard isJSFile || Self.looksLikeLXScript(code) else {
-                        importErrorMessage = String(localized: "所选文件不是 LX 音源脚本（.js）")
-                        return
-                    }
-                    let script = try store.add(code: code, sourceURL: nil)
-                    ToastCenter.shared.show(String(localized: "已导入音源「\(script.name)」"))
-                } catch {
-                    importErrorMessage = error.localizedDescription
+            importPickedFile(url)
+        }
+    }
+
+    private func importPickedFile(_ url: URL) {
+        isImporting = true
+        Task {
+            defer { isImporting = false }
+            do {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                let data = try Data(contentsOf: url)
+                guard let code = String(data: data, encoding: .utf8) else {
+                    importErrorMessage = String(localized: "文件内容不是 UTF-8 文本，无法作为音源脚本导入")
+                    return
                 }
+                // The picker accepts broadly (see importContentTypes), so
+                // confirm the pick really is an LX script: a `.js` file
+                // name, or content that talks to the `lx` global.
+                let isJSFile = url.pathExtension.lowercased() == "js"
+                guard isJSFile || Self.looksLikeLXScript(code) else {
+                    importErrorMessage = String(localized: "所选文件不是 LX 音源脚本（.js）")
+                    return
+                }
+                let script = try store.add(code: code, sourceURL: nil)
+                ToastCenter.shared.show(String(localized: "已导入音源「\(script.name)」"))
+            } catch {
+                importErrorMessage = error.localizedDescription
             }
         }
     }
@@ -220,3 +293,37 @@ struct LXSourceSettingsView: View {
         }
     }
 }
+
+#if os(iOS)
+/// A real `UIDocumentPickerViewController`, used because SwiftUI's
+/// `.fileImporter` silently ignored taps in this view. `asCopy` delivers
+/// a local copy of the picked file, readable without security scoping.
+private struct DocumentPicker: UIViewControllerRepresentable {
+    var onPick: (URL) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data, .item], asCopy: true)
+        picker.delegate = context.coordinator
+        picker.allowsMultipleSelection = false
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onPick: onPick)
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (URL) -> Void
+
+        init(onPick: @escaping (URL) -> Void) {
+            self.onPick = onPick
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            if let url = urls.first { onPick(url) }
+        }
+    }
+}
+#endif
