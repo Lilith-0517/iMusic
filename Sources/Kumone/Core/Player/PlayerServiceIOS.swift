@@ -827,6 +827,36 @@ final class PlayerService: ObservableObject {
         if track.platform != .netease {
             if cacheEnabled, await loadFallbackCache(for: track, generation: generation, allowsUnblock: true, resumeAt: resumeAt) { return }
             guard generation == resolveGeneration else { return }
+            if track.platform == .migu {
+                // Migu is the exception to the LX-first order below: it
+                // has a fast native flow, while an LX script that cannot
+                // serve the track burns the engine's 25 s timeout on
+                // every quality tier — the chain appeared to hang with
+                // no error. Native first, then LX under an overall
+                // deadline, then the provider chain as usual.
+                if let native = await PlatformAudioResolver.resolveNative(track) {
+                    guard generation == resolveGeneration else { return }
+                    if await loadThirdPartySource(native, track: track, generation: generation, resumeAt: resumeAt) { return }
+                    guard generation == resolveGeneration else { return }
+                }
+                attemptedUnblockSources.insert(.lx)
+                if let lx = await ResolutionRace.run(seconds: 30, operation: {
+                    try? await LXAudioSourceProvider().resolve(track: track)
+                }) {
+                    guard generation == resolveGeneration else { return }
+                    if await loadThirdPartySource(lx, track: track, generation: generation, resumeAt: resumeAt) { return }
+                    guard generation == resolveGeneration else { return }
+                }
+                if await resolveAndLoadUnblocked(
+                    track,
+                    generation: generation,
+                    resumeAt: resumeAt,
+                    enabledSources: SettingsManager.shared.enabledAudioSourceIDs.union([.lx])
+                ) { return }
+                guard generation == resolveGeneration else { return }
+                handleUnplayable(track)
+                return
+            }
             // LX first: for foreign tracks it is the primary playback path
             // (the platforms' built-ins are metadata-only), so it gets its
             // chance before everything else — and is marked attempted so

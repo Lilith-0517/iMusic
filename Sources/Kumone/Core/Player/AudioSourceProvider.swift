@@ -7,6 +7,8 @@ enum AudioSourceID: String, CaseIterable, Hashable {
     case kuwo
     /// Native QQ Music playback (vkey flow), used for QQ-platform tracks.
     case qq
+    /// Native Migu playback (MIGUM3.0 listen flow), used for Migu tracks.
+    case migu
 
     var displayName: String {
         switch self {
@@ -15,6 +17,7 @@ enum AudioSourceID: String, CaseIterable, Hashable {
         case .kugou: return String(localized: "酷狗音乐")
         case .kuwo: return String(localized: "酷我音乐")
         case .qq: return String(localized: "QQ音乐")
+        case .migu: return String(localized: "咪咕音乐")
         }
     }
 }

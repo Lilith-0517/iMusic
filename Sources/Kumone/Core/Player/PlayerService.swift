@@ -1073,12 +1073,26 @@ final class PlayerService: ObservableObject {
         if track.platform != .netease {
             // LX first (the primary playback path for foreign tracks),
             // then the platform's native flow, then the provider chain.
+            // Migu is the exception, mirroring the iOS chain: its native
+            // flow is fast, and its LX attempt runs under an overall
+            // deadline so a stuck script cannot stall resolution.
             var resolvedForeign: ResolvedAudioSource?
-            if !Task.isCancelled {
-                resolvedForeign = try? await LXAudioSourceProvider().resolve(track: track)
-            }
-            if resolvedForeign == nil, !Task.isCancelled {
-                resolvedForeign = await PlatformAudioResolver.resolveNative(track)
+            if track.platform == .migu {
+                if !Task.isCancelled {
+                    resolvedForeign = await PlatformAudioResolver.resolveNative(track)
+                }
+                if resolvedForeign == nil, !Task.isCancelled {
+                    resolvedForeign = await ResolutionRace.run(seconds: 30) {
+                        try? await LXAudioSourceProvider().resolve(track: track)
+                    }
+                }
+            } else {
+                if !Task.isCancelled {
+                    resolvedForeign = try? await LXAudioSourceProvider().resolve(track: track)
+                }
+                if resolvedForeign == nil, !Task.isCancelled {
+                    resolvedForeign = await PlatformAudioResolver.resolveNative(track)
+                }
             }
             if resolvedForeign == nil, !Task.isCancelled {
                 resolvedForeign = await UnblockService.resolve(

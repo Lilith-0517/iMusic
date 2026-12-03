@@ -224,11 +224,27 @@ enum PlatformSearchService {
                 durationMS: durationMS(item["duration"]),
                 platform: .migu,
                 platformID: copyrightId,
-                // The plain-LRC URL rides in the extra id so the lyric
-                // loader can fetch it without another lookup.
-                platformExtraID: item["lrcUrl"] as? String
+                // The extra id packs two things the follow-up flows
+                // need: the `contentId` (Migu's native playback flow
+                // refuses requests without it) and the plain-LRC URL
+                // (so the lyric loader needs no second lookup), joined
+                // by U+0001 — a character that cannot appear in either
+                // value. Consumers split on it; tracks saved before
+                // this carry the bare lyric URL and still parse.
+                platformExtraID: miguExtraID(item)
             )
         }
+    }
+
+    /// Migu extra-id packing: `contentId` + U+0001 + `lrcUrl`, either
+    /// side optional; without a content id the bare lyric URL is kept.
+    private static func miguExtraID(_ item: [String: Any]) -> String? {
+        let contentId = item["contentId"] as? String
+        let lrcUrl = item["lrcUrl"] as? String
+        if let contentId, !contentId.isEmpty {
+            return contentId + "\u{1}" + (lrcUrl ?? "")
+        }
+        return lrcUrl
     }
 
     // MARK: - Helpers

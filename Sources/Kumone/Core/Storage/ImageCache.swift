@@ -107,7 +107,19 @@ actor ImageCache {
     /// variants can contain the original cover. Decode thumbnails on this
     /// actor before SwiftUI displays them, with a bounded pixel allocation.
     private static func decode(_ data: Data, for url: URL) -> PlatformImage? {
-        guard let limit = thumbnailLimit(for: url) else { return PlatformImage(data: data) }
+        guard let limit = thumbnailLimit(for: url) else {
+            if let image = PlatformImage(data: data) { return image }
+            // PlatformImage's convenience decoder has no WebP support,
+            // but Migu's CDN serves its covers as .webp — those all
+            // rendered as placeholders. ImageIO decodes WebP on every
+            // supported OS version, so fall back to it.
+            guard let source = CGImageSourceCreateWithData(data as CFData, [
+                kCGImageSourceShouldCache: false,
+            ] as CFDictionary), let image = CGImageSourceCreateImageAtIndex(source, 0, [
+                kCGImageSourceShouldCacheImmediately: true,
+            ] as CFDictionary) else { return nil }
+            return platformImage(image)
+        }
         guard let source = CGImageSourceCreateWithData(data as CFData, [
             kCGImageSourceShouldCache: false,
         ] as CFDictionary), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [

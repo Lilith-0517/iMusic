@@ -7,6 +7,24 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.1.2 - 2026-12-04
+
+### Fixed
+
+- **iOS**: Kugou lyrics now load — the KRC decoder could not inflate KuGou's zlib-wrapped payloads, so every Kugou track settled on "No lyrics"; the decoder now handles both zlib and raw-deflate forms, and the lyric candidate closest in duration to the track is preferred.
+- **iOS**: Migu search results now show their cover artwork — Migu serves covers as WebP, which the image cache could not decode; it now falls back to ImageIO for formats the platform decoder lacks.
+- **iOS**: Migu tracks no longer appear to hang on play — Migu now resolves through its native listen flow first (its search results carry the content id that flow requires), and the LX fallback runs under a 30-second deadline so failure surfaces the usual error instead of stalling.
+- **iOS**: Kuwo's native resolver now uses the kuwo.cn web playUrl flow before the legacy convert_url endpoint, and no longer mistakes Kuwo's 11-second placeholder clip for the song; paid-catalog tracks KuWo refuses anonymously fall through to the other sources as before.
+
+---
+
+### 修复
+
+- **iOS**：酷狗歌词恢复加载——KRC 解码无法解开酷狗的 zlib 封装数据，导致所有酷狗歌曲都显示「暂无歌词」；解码器现已同时支持 zlib 与 raw-deflate 两种形式，并优先选用与歌曲时长最接近的歌词候选。
+- **iOS**：咪咕搜索结果恢复显示封面——咪咕的封面是 WebP 格式，图片缓存原先无法解码；现已在系统解码器不支持时回退到 ImageIO 解码。
+- **iOS**：咪咕歌曲播放不再假死——咪咕现优先走自有原生听歌接口（搜索结果已带该接口所需的 contentId），LX 兜底加了 30 秒总时限，失败会正常弹出错误提示而不是一直卡住。
+- **iOS**：酷我原生解析改走 kuwo.cn 网页版 playUrl 流程（旧 convert_url 接口作为兜底），且不再把酷我 11 秒的提示片段误当成歌曲；匿名接口拒绝的付费曲目与之前一样继续走其他音源。
+
 ## 1.1.1 - 2026-12-04
 
 ### Fixed

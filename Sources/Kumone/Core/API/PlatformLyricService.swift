@@ -70,7 +70,17 @@ enum PlatformLyricService {
             + "&keyword=\(encode(track.name))&hash=\(hash)"
             + "&timelength=\(track.durationMS)&lrctxt=1"
         let search = try await json(for: kugouRequest(searchURL))
-        guard let candidate = (search["candidates"] as? [[String: Any]])?.first,
+        let candidates = search["candidates"] as? [[String: Any]] ?? []
+        // The first candidate is usually the official proposal, but not
+        // always the right recording: prefer the candidate whose
+        // duration is closest to the track's (candidates report
+        // milliseconds), falling back to the first.
+        let candidate = candidates.min { lhs, rhs in
+            let lhsDelta = abs((intValue(lhs["duration"]) ?? 0) - track.durationMS)
+            let rhsDelta = abs((intValue(rhs["duration"]) ?? 0) - track.durationMS)
+            return lhsDelta < rhsDelta
+        } ?? candidates.first
+        guard let candidate,
               let id = stringValue(candidate["id"]),
               let accessKey = candidate["accesskey"] as? String
         else { return nil }
@@ -107,12 +117,55 @@ enum PlatformLyricService {
                             0x51, 0x36, 0x31, 0x2d, 0xce, 0xd2, 0x6e, 0x69]
         var bytes = [UInt8](raw.dropFirst(4))
         for index in bytes.indices { bytes[index] ^= key[index % 16] }
-        // NSData's decompressed(using:) returns NSData; bridge it to
-        // Data explicitly, as LXJSEngine.zlibInflate does.
-        guard let inflated = try? (Data(bytes) as NSData).decompressed(using: .zlib),
-              let text = String(data: inflated as Data, encoding: .utf8)
+        guard let inflated = inflateKRC(Data(bytes)),
+              let text = String(data: inflated, encoding: .utf8)
         else { return nil }
         return convertKRC(text)
+    }
+
+    /// The XORed KRC payload is a true RFC 1950 zlib stream (it starts
+    /// `78 9c`, verified live against KuGou's servers). NSData's
+    /// `.zlib` works on the raw DEFLATE form and throws on such streams
+    /// — the original code therefore decoded nothing on device and
+    /// every KuGou track settled on "no lyrics" (the development-time
+    /// check had decoded the same payload with Python's zlib, which
+    /// accepts both forms and masked the difference). Try, in order:
+    /// NSData on the payload as-is, raw inflate of the payload as-is,
+    /// then — for a zlib-headed stream — raw inflate past the 2-byte
+    /// header (the trailing Adler-32 is simply never read by the raw
+    /// decoder). The raw form is the Compression framework's ZLIB
+    /// codec, the same one LXJSEngine.rawInflate uses.
+    private static func inflateKRC(_ data: Data) -> Data? {
+        if let output = try? (data as NSData).decompressed(using: .zlib) {
+            return output as Data
+        }
+        if let output = rawInflateKRC(data) { return output }
+        if data.count > 2, data[data.startIndex] == 0x78 {
+            return rawInflateKRC(data.dropFirst(2))
+        }
+        return nil
+    }
+
+    private static func rawInflateKRC(_ data: Data) -> Data? {
+        for multiplier in [10, 40, 160] {
+            let capacity = data.count * multiplier + 65_536
+            guard capacity <= 64 * 1024 * 1024 else { return nil }
+            var output = Data(count: capacity)
+            let decoded = output.withUnsafeMutableBytes { outPtr -> Int in
+                data.withUnsafeBytes { inPtr -> Int in
+                    guard let outBase = outPtr.baseAddress, let inBase = inPtr.baseAddress else { return 0 }
+                    return compression_decode_buffer(
+                        outBase.assumingMemoryBound(to: UInt8.self), capacity,
+                        inBase.assumingMemoryBound(to: UInt8.self), data.count,
+                        nil, COMPRESSION_ZLIB)
+                }
+            }
+            if decoded > 0, decoded < capacity {
+                output.count = decoded
+                return output
+            }
+        }
+        return nil
     }
 
     /// KRC text → LRC, plus the `[language:]` block's translation and
@@ -223,6 +276,13 @@ enum PlatformLyricService {
 
     private static func miguLyric(_ track: Track) async throws -> LyricResponse? {
         var lrcUrl = track.platformExtraID
+        // Search now packs the content id the playback resolver needs
+        // ahead of the lyric URL, separated by U+0001 (see
+        // PlatformSearchService.searchMigu); tracks saved before that
+        // carry the bare URL.
+        if let extra = lrcUrl, let separator = extra.firstIndex(of: "\u{1}") {
+            lrcUrl = String(extra[extra.index(after: separator)...])
+        }
         if lrcUrl?.hasPrefix("http") != true {
             lrcUrl = try await miguLyricURL(copyrightId: track.platformID)
         }
