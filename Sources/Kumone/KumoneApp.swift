@@ -17,7 +17,7 @@ public struct KumoneApp: App {
 
     public var body: some Scene {
         Window("iMusic", id: "main") {
-            UpstreamGate { MainWindow() }
+            MainWindow()
                 .environmentObject(player)
                 .environmentObject(account)
                 .environmentObject(settings)
