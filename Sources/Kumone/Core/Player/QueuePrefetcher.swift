@@ -212,6 +212,9 @@ final class QueuePrefetcher {
     /// The service's own file at the chosen quality. Trials and songs it refuses
     /// are left to playback, which knows how to fall back.
     static func resolveSongURL(track: Track, quality: String) async throws -> QueuePrefetchSource? {
+        // Foreign tracks have no NetEase URL; playback resolves them
+        // through their own platform / the audio-source providers.
+        guard track.platform == .netease else { return nil }
         guard let data = try await MusicAPI.songURLRetrying(ids: [track.id], level: quality).first,
               data.freeTrialInfo == nil, let string = data.url,
               let url = URL(string: string.replacingOccurrences(of: "http://", with: "https://")) else { return nil }
@@ -220,7 +223,7 @@ final class QueuePrefetcher {
 
     /// The words and artwork a cached song shows offline, like a download.
     static func keepPlaybackData(track: Track, scope: String?) async {
-        guard let scope else { return }
+        guard let scope, track.platform == .netease else { return }
         let lyrics = try? await MusicAPI.lyric(id: track.id)
         guard !Task.isCancelled else { return }
         await OfflineMetadataStore.shared.keepPlaybackData(track: track, lyrics: lyrics, scope: scope)

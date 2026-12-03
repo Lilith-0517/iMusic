@@ -24,7 +24,12 @@ enum UnblockService {
     ) async -> Resolution {
         var newlyAttemptedSources = Set<AudioSourceID>()
         guard !Task.isCancelled else { return Resolution(source: nil, attemptedSources: []) }
-        if enabledSources.contains(.pyncmd), !attemptedSources.contains(.pyncmd) {
+        // pyncmd looks the track up by its NetEase id (`source=netease`,
+        // `id=track.id`): for a foreign track that id is a synthetic local
+        // hash, so the lookup is meaningless — and its NetEase error text
+        // (e.g. the risk-control message) must never surface for them.
+        if track.platform == .netease,
+           enabledSources.contains(.pyncmd), !attemptedSources.contains(.pyncmd) {
             newlyAttemptedSources.insert(.pyncmd)
             do {
                 return Resolution(

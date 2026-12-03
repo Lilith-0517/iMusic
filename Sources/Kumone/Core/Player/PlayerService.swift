@@ -1068,16 +1068,26 @@ final class PlayerService: ObservableObject {
         lastResolveFailure = nil
         guard !Task.isCancelled else { return nil }
         // Tracks from other platforms have no NetEase URL to ask for: they
-        // resolve through the audio-source providers directly (the LX
-        // engine first — it is always attempted for foreign tracks, since
-        // it is their primary playback path, not an unblock).
+        // resolve through LX, their platform's native flow, then the
+        // audio-source providers.
         if track.platform != .netease {
-            let resolution = await UnblockService.resolve(
-                track,
-                enabledSources: SettingsManager.shared.enabledAudioSourceIDs.union([.lx]),
-                excluding: []
-            )
-            guard !Task.isCancelled, let unblocked = resolution.source else { return nil }
+            // LX first (the primary playback path for foreign tracks),
+            // then the platform's native flow, then the provider chain.
+            var resolvedForeign: ResolvedAudioSource?
+            if !Task.isCancelled {
+                resolvedForeign = try? await LXAudioSourceProvider().resolve(track: track)
+            }
+            if resolvedForeign == nil, !Task.isCancelled {
+                resolvedForeign = await PlatformAudioResolver.resolveNative(track)
+            }
+            if resolvedForeign == nil, !Task.isCancelled {
+                resolvedForeign = await UnblockService.resolve(
+                    track,
+                    enabledSources: SettingsManager.shared.enabledAudioSourceIDs.union([.lx]),
+                    excluding: [.lx]
+                ).source
+            }
+            guard !Task.isCancelled, let unblocked = resolvedForeign else { return nil }
             let ext = unblocked.url.pathExtension.isEmpty
                 ? "mp3" : unblocked.url.pathExtension.lowercased()
             return ResolvedSource(
@@ -1163,9 +1173,18 @@ final class PlayerService: ObservableObject {
 
         guard let resolved else {
             consecutiveFailures += 1
-            let reason = lastResolveFailure ?? track.playability(privilege: nil,
-                                                                 isLoggedIn: AccountStore.shared.isLoggedIn,
-                                                                 vipType: AccountStore.shared.vipType).reason
+            // Foreign tracks never went near NetEase: say plainly that no
+            // playback address could be obtained, never a provider's raw
+            // error text.
+            let reason: String? = if track.platform != .netease {
+                LXSourceStore.shared.enabledScripts.isEmpty
+                    ? String(localized: "无法获取播放地址，可在「设置 → LX 自定义音源」中导入音源后重试")
+                    : String(localized: "无法获取播放地址")
+            } else {
+                lastResolveFailure ?? track.playability(privilege: nil,
+                                                        isLoggedIn: AccountStore.shared.isLoggedIn,
+                                                        vipType: AccountStore.shared.vipType).reason
+            }
             ToastCenter.shared.show(String(localized: "《\(track.name)》无法播放\(reason.map { "：\($0)" } ?? "")"))
             guard isPlaying else { return }
             if consecutiveFailures < 5 {

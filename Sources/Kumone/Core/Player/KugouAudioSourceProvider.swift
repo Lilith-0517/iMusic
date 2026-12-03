@@ -41,12 +41,18 @@ struct KugouAudioSourceProvider: AudioSourceProvider {
             return Song(hash: hash, albumID: albumID)
         }
         guard let match = matches.first else { return nil }
+        return try await resolveDirect(hash: match.hash, albumID: match.albumID)
+    }
 
-        let key = Insecure.MD5.hash(data: Data("\(match.hash)kgcloudv2".utf8))
+    /// The tracker-CDN request for a known file hash — the native path for
+    /// KuGou-platform tracks, whose `platformID` already is the hash, so no
+    /// name search is needed.
+    func resolveDirect(hash: String, albumID: String) async throws -> ResolvedAudioSource? {
+        let key = Insecure.MD5.hash(data: Data("\(hash)kgcloudv2".utf8))
             .map { String(format: "%02x", $0) }
             .joined()
-        let streamURL = "https://trackercdn.kugou.com/i/v2/?key=\(key)&hash=\(match.hash)"
-            + "&appid=1005&pid=2&cmd=25&behavior=play&album_id=\(match.albumID)"
+        let streamURL = "https://trackercdn.kugou.com/i/v2/?key=\(key)&hash=\(hash)"
+            + "&appid=1005&pid=2&cmd=25&behavior=play&album_id=\(albumID)"
         let streamData = try await httpClient.data(
             from: streamURL,
             source: id,

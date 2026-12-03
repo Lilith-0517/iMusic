@@ -156,20 +156,27 @@ enum PlatformSearchService {
     // MARK: - Migu
 
     private static func searchMigu(_ keywords: String, limit: Int) async throws -> [Track] {
-        let searchSwitch = encode("{\"song\":1,\"album\":0,\"singer\":0,\"tagSong\":1,\"mvSong\":0,\"songlist\":0,\"bestShow\":1}")
+        // Parameter set as documented from KMusic's built-in Migu service
+        // (findings §3.5): the gateway expects `isCorrect` and a
+        // `searchSwitch` that also carries `lyricSong`; without them it
+        // answers without a song list.
+        let searchSwitch = encode("{\"song\":1,\"album\":0,\"singer\":0,\"tagSong\":1,\"mvSong\":0,\"bestShow\":1,\"songlist\":0,\"lyricSong\":0}")
         let url = "https://jadeite.migu.cn/music_search/v3/search/searchAll"
             + "?uiVersion=A_music_3.6.1&text=\(encode(keywords))&pageNo=1&pageSize=\(limit)"
-            + "&searchSwitch=\(searchSwitch)&isCopyright=1"
+            + "&searchSwitch=\(searchSwitch)&isCopyright=1&isCorrect=0"
         let object = try await jsonObject(
             url: url,
             userAgent: "Mozilla/5.0 (Linux; Android 11; Mi 11 Build/RKQ1.200826.002) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.210 Mobile Safari/537.36",
             referer: "https://m.music.migu.cn/"
         )
         guard let resultData = object["songResultData"] as? [String: Any],
-              let list = resultData["result"] as? [[String: Any]]
+              let list = (resultData["result"] as? [[String: Any]])
+                ?? (resultData["resultList"] as? [[String: Any]])
         else { throw AudioSourceProviderError.invalidResponse }
         return list.compactMap { item in
-            guard let copyrightId = (item["copyrightId"] as? String) ?? (item["id"] as? String),
+            guard let copyrightId = (item["copyrightId"] as? String)
+                    ?? (item["songId"] as? String)
+                    ?? (item["id"] as? String),
                   !copyrightId.isEmpty,
                   let name = item["name"] as? String
             else { return nil }
@@ -241,9 +248,15 @@ enum PlatformSearchService {
         return 0
     }
 
-    /// Search results from these endpoints arrive with light HTML escaping.
+    /// Search results from these endpoints arrive with light HTML escaping,
+    /// and QQ (and occasionally KuWo) wraps the matched keywords in
+    /// `<em>…</em>` highlight tags. Strip markup first — before entity
+    /// decoding, so an escaped `&lt;em&gt;` still decodes to literal text —
+    /// then decode the common entities.
     private static func cleaned(_ value: String) -> String {
         value
+            .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "&nbsp;", with: " ")
             .replacingOccurrences(of: "&quot;", with: "\"")
             .replacingOccurrences(of: "&apos;", with: "'")
             .replacingOccurrences(of: "&#39;", with: "'")

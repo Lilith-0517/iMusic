@@ -819,6 +819,42 @@ final class PlayerService: ObservableObject {
             return
         }
 
+        // Tracks from other platforms have no NetEase URL to ask for —
+        // asking with their synthetic local id only earns a NetEase error
+        // (the risk-control message) that then masks the real outcome.
+        // They resolve through LX, their platform's native flow, then
+        // the audio-source providers.
+        if track.platform != .netease {
+            if cacheEnabled, await loadFallbackCache(for: track, generation: generation, allowsUnblock: true, resumeAt: resumeAt) { return }
+            guard generation == resolveGeneration else { return }
+            // LX first: for foreign tracks it is the primary playback path
+            // (the platforms' built-ins are metadata-only), so it gets its
+            // chance before everything else — and is marked attempted so
+            // the chain below does not run it a second time.
+            if let lx = try? await LXAudioSourceProvider().resolve(track: track) {
+                attemptedUnblockSources.insert(.lx)
+                guard generation == resolveGeneration else { return }
+                if await loadThirdPartySource(lx, track: track, generation: generation, resumeAt: resumeAt) { return }
+                guard generation == resolveGeneration else { return }
+            } else {
+                attemptedUnblockSources.insert(.lx)
+            }
+            if let native = await PlatformAudioResolver.resolveNative(track) {
+                guard generation == resolveGeneration else { return }
+                if await loadThirdPartySource(native, track: track, generation: generation, resumeAt: resumeAt) { return }
+                guard generation == resolveGeneration else { return }
+            }
+            if await resolveAndLoadUnblocked(
+                track,
+                generation: generation,
+                resumeAt: resumeAt,
+                enabledSources: SettingsManager.shared.enabledAudioSourceIDs.union([.lx])
+            ) { return }
+            guard generation == resolveGeneration else { return }
+            handleUnplayable(track)
+            return
+        }
+
         var data: SongURLData?
         do {
             data = try await MusicAPI.songURLRetrying(ids: [track.id], level: quality).first
@@ -890,10 +926,11 @@ final class PlayerService: ObservableObject {
         _ track: Track,
         generation: Int,
         requiresActivePlayback: Bool = false,
-        resumeAt: TimeInterval = 0
+        resumeAt: TimeInterval = 0,
+        enabledSources: Set<AudioSourceID>? = nil
     ) async -> Bool {
-        let enabledSources = SettingsManager.shared.enabledAudioSourceIDs
-        guard !enabledSources.isEmpty else { return false }
+        let sources = enabledSources ?? SettingsManager.shared.enabledAudioSourceIDs
+        guard !sources.isEmpty else { return false }
 
         guard generation == resolveGeneration,
               !requiresActivePlayback || isPlaying
@@ -901,40 +938,68 @@ final class PlayerService: ObservableObject {
 
         let resolution = await UnblockService.resolve(
             track,
-            enabledSources: enabledSources,
+            enabledSources: sources,
             excluding: attemptedUnblockSources
         )
         attemptedUnblockSources.formUnion(resolution.attemptedSources)
         guard let unblocked = resolution.source else { return false }
+        return await loadThirdPartySource(
+            unblocked,
+            track: track,
+            generation: generation,
+            requiresActivePlayback: requiresActivePlayback,
+            resumeAt: resumeAt
+        )
+    }
+
+    /// Loads a URL a third-party source resolved — the unblock chain, LX,
+    /// or a platform's native flow — and reports it the same way for all.
+    private func loadThirdPartySource(
+        _ source: ResolvedAudioSource,
+        track: Track,
+        generation: Int,
+        requiresActivePlayback: Bool = false,
+        resumeAt: TimeInterval = 0
+    ) async -> Bool {
         guard generation == resolveGeneration,
               !requiresActivePlayback || isPlaying
         else { return false }
 
-        currentUnblockSourceID = unblocked.id
-        unblockSource = unblocked.displayName
+        currentUnblockSourceID = source.id
+        unblockSource = source.displayName
         servedQuality = nil
         isTrial = false
 
         let loadResult = await loadResolvedURL(
             track,
-            url: unblocked.url,
+            url: source.url,
             durationMS: nil,
             generation: generation,
             resumeAt: resumeAt
         )
         guard case .loaded = loadResult else { return false }
 
-        ToastCenter.shared.show(String(localized: "已使用第三方音源：\(unblocked.displayName)"))
+        ToastCenter.shared.show(String(localized: "已使用第三方音源：\(source.displayName)"))
         return true
     }
 
     private func handleUnplayable(_ track: Track) {
         consecutiveFailures += 1
-        let reason = lastResolveFailure
-            ?? track.playability(privilege: nil,
-                                 isLoggedIn: AccountStore.shared.isLoggedIn,
-                                 vipType: AccountStore.shared.vipType).reason
-            ?? lastRefusalCode.map { String(localized: "网易云未给出播放地址（\($0)）") }
+        // Foreign tracks never went near NetEase: when every provider
+        // fails for one, say plainly that no playback address could be
+        // obtained — never a provider's raw error text (the NetEase
+        // risk-control message used to surface here).
+        let reason: String? = if track.platform != .netease {
+            LXSourceStore.shared.enabledScripts.isEmpty
+                ? String(localized: "无法获取播放地址，可在「设置 → LX 自定义音源」中导入音源后重试")
+                : String(localized: "无法获取播放地址")
+        } else {
+            lastResolveFailure
+                ?? track.playability(privilege: nil,
+                                     isLoggedIn: AccountStore.shared.isLoggedIn,
+                                     vipType: AccountStore.shared.vipType).reason
+                ?? lastRefusalCode.map { String(localized: "网易云未给出播放地址（\($0)）") }
+        }
         ToastCenter.shared.show(String(localized: "《\(track.name)》无法播放\(reason.map { "：\($0)" } ?? "")"))
         guard isPlaying else {
             engine.replaceCurrentItem(with: nil)
@@ -1293,6 +1358,10 @@ final class PlayerService: ObservableObject {
             updateLyricsCursor(at: progress)
         }
         guard !usesOfflineQueue else { return }
+        // Foreign tracks have no NetEase lyric to fetch with their
+        // synthetic local id; they play without lyrics until a platform
+        // lyric source exists.
+        guard track.platform == .netease else { return }
         let response = try? await MusicAPI.lyric(id: track.id)
         guard generation == resolveGeneration, let response else { return }
         lyrics = LyricsParser.parse(response)
