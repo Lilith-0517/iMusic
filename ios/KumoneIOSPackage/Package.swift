@@ -18,7 +18,7 @@ let package = Package(
         .target(
             name: "KumoneIOSFeature",
             dependencies: [
-                .product(name: "KumoneCore", package: "music"),
+                .product(name: "KumoneCore", package: "imusic"),
             ],
             path: "Sources/KumoneIOSFeature"
         ),
