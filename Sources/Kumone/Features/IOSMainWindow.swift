@@ -5,9 +5,6 @@ public struct IOSMainWindow: View {
     @StateObject private var player = PlayerService.shared
     @StateObject private var account = AccountStore.shared
     @StateObject private var settings = SettingsManager.shared
-    /// Observed so a 主题色 change re-renders the tree (Theme.accent reads
-    /// the store's persisted components at render time).
-    @ObservedObject private var themeStore = AppThemeStore.shared
     @StateObject private var toasts = ToastCenter.shared
     @StateObject private var updater = IOSUpdater.shared
     @StateObject private var artworkStore = NowPlayingArtworkStore()

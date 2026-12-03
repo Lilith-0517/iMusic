@@ -50,7 +50,6 @@ struct SettingsView: View {
     @EnvironmentObject private var settings: SettingsManager
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var lxStore = LXSourceStore.shared
-    @ObservedObject private var themeStore = AppThemeStore.shared
     @Environment(\.openDestination) private var openDestination
     #if os(macOS)
     @AppStorage(SettingsManager.Keys.menuBarPlayer) private var showMenuBarPlayer = false
@@ -162,13 +161,6 @@ struct SettingsView: View {
                     ForEach(AppAppearance.allCases) { appearance in
                         Text(appearance.displayName).tag(appearance)
                     }
-                }
-                ColorPicker("主题色", selection: Binding(
-                    get: { themeStore.accent },
-                    set: { themeStore.setAccent($0) }
-                ), supportsOpacity: false)
-                if themeStore.isCustomAccent {
-                    Button("恢复默认主题色") { themeStore.resetAccent() }
                 }
                 #if os(macOS)
                 // macOS only renders two now-playing layouts — 黑胶 and the

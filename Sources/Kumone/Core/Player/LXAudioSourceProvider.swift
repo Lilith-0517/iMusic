@@ -41,47 +41,7 @@ struct LXAudioSourceProvider: AudioSourceProvider {
                 return ResolvedAudioSource(id: .lx, displayName: displayName, url: url)
             }
         }
-        await recordFailure(source: source)
         return nil
-    }
-
-    /// LX failures used to be invisible: the provider returned nil and
-    /// the chain fell through, so the user saw whatever error an
-    /// unrelated provider produced last. Keep the reason for the
-    /// players' foreign-track error message instead.
-    private func recordFailure(source: String) async {
-        if let engineError = await LXEngineManager.shared.lastFailureReason() {
-            LXPlaybackDiagnostics.record(engineError)
-            return
-        }
-        let registered = await LXEngineManager.shared.registeredSources()
-        if registered.isEmpty {
-            LXPlaybackDiagnostics.record("LX 脚本未注册任何音源（初始化失败或未启用）")
-        } else if registered[source] == nil {
-            LXPlaybackDiagnostics.record("LX 脚本未注册 \(source) 平台音源")
-        } else {
-            LXPlaybackDiagnostics.record("LX 脚本未能解析这首歌的播放地址")
-        }
-    }
-}
-
-/// The most recent LX resolution failure, kept briefly so a foreign
-/// track's failure toast can name the actual cause.
-enum LXPlaybackDiagnostics {
-    private static let lock = NSLock()
-    private static var stored: (reason: String, at: Date)?
-
-    static func record(_ reason: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        stored = (reason, Date())
-    }
-
-    static func recentFailure() -> String? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let stored, Date().timeIntervalSince(stored.at) < 120 else { return nil }
-        return stored.reason
     }
 }
 

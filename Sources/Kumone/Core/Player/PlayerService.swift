@@ -1179,8 +1179,7 @@ final class PlayerService: ObservableObject {
             let reason: String? = if track.platform != .netease {
                 LXSourceStore.shared.enabledScripts.isEmpty
                     ? String(localized: "无法获取播放地址，可在「设置 → LX 自定义音源」中导入音源后重试")
-                    : (LXPlaybackDiagnostics.recentFailure().map { String(localized: "无法获取播放地址：\($0)") }
-                        ?? String(localized: "无法获取播放地址"))
+                    : String(localized: "无法获取播放地址")
             } else {
                 lastResolveFailure ?? track.playability(privilege: nil,
                                                         isLoggedIn: AccountStore.shared.isLoggedIn,

@@ -26,23 +26,6 @@ final class LXJSEngine {
 
     private let log = Logger(subsystem: "sb.moe.kumone", category: "lx-engine")
     private let queue = DispatchQueue(label: "sb.moe.kumone.lx-engine")
-    private let errorLock = NSLock()
-    private var storedError: String?
-    /// The first failure this engine hit (script exception, rejected
-    /// handler, missing handler) — kept so a silent nil at resolve time
-    /// can be explained to the user afterwards.
-    var lastError: String? {
-        errorLock.lock()
-        defer { errorLock.unlock() }
-        return storedError
-    }
-
-    private func recordError(_ message: String) {
-        errorLock.lock()
-        defer { errorLock.unlock() }
-        if storedError == nil { storedError = message }
-    }
-
     private var context: JSContext!
     private var requestHandlers: [JSValue] = []
     private var pending: [Int: CheckedContinuation<String?, Never>] = [:]
@@ -66,7 +49,6 @@ final class LXJSEngine {
         await withCheckedContinuation { continuation in
             queue.async {
                 guard !self.requestHandlers.isEmpty else {
-                    self.recordError("LX 脚本未注册 request 处理器（初始化失败）")
                     continuation.resume(returning: nil)
                     return
                 }
@@ -127,11 +109,9 @@ final class LXJSEngine {
                 }
             }
         }
-        let onRejected: @convention(block) (JSValue?) -> Void = { [weak self] value in
+        let onRejected: @convention(block) (JSValue?) -> Void = { [weak self] _ in
             guard let self else { return }
             self.queue.async {
-                let message = value?.toString() ?? "unknown"
-                self.recordError("LX 脚本解析失败：\(String(message.prefix(160)))")
                 self.tryHandler(index: index + 1, requestID: requestID, source: source,
                                 musicInfo: musicInfo, quality: quality)
             }
@@ -152,24 +132,12 @@ final class LXJSEngine {
     private func buildContext(script: LXSourceScript) {
         let context = JSContext()!
         self.context = context
-        context.exceptionHandler = { [weak self, log] _, exception in
-            let message = exception?.toString() ?? "unknown"
-            log.error("LX script exception: \(message, privacy: .public)")
-            self?.recordError("LX 脚本异常：\(String(message.prefix(160)))")
+        context.exceptionHandler = { [log] _, exception in
+            log.error("LX script exception: \(exception?.toString() ?? "unknown", privacy: .public)")
         }
 
         let lx = JSValue(newObjectIn: context)!
         lx.setObject("2.12.0", forKeyedSubscript: "version" as NSString)
-        // Real-world sources destructure `lx.EVENT_NAMES` at the top of the
-        // script (`const { EVENT_NAMES, request, on, send } = lx`) and die
-        // on the spot when it is missing — the whole script then registers
-        // nothing and every resolve silently returns nil.
-        lx.setObject([
-            "request": "request",
-            "inited": "inited",
-            "updateAlert": "updateAlert",
-            "showConfigView": "showConfigView",
-        ], forKeyedSubscript: "EVENT_NAMES" as NSString)
         var info: [String: Any] = ["name": script.name]
         if let version = script.version { info["version"] = version }
         if let description = script.scriptDescription { info["description"] = description }
@@ -198,15 +166,6 @@ final class LXJSEngine {
         lx.setObject(utils, forKeyedSubscript: "utils" as NSString)
 
         context.setObject(lx, forKeyedSubscript: "lx" as NSString)
-
-        // JavaScriptCore has no `console`; sources call console.log/error
-        // freely (including inside their own catch blocks, where a missing
-        // console would throw a second, masking error).
-        let consoleLog: @convention(block) (String) -> Void = { [log] message in
-            log.info("LX script console: \(message, privacy: .public)")
-        }
-        context.setObject(unsafeBitCast(consoleLog, to: AnyObject.self),
-                          forKeyedSubscript: "__lxConsoleLog" as NSString)
 
         context.evaluateScript(Self.bootstrapJS)
         context.evaluateScript(script.code)
@@ -323,35 +282,8 @@ final class LXJSEngine {
     // MARK: - zlib (RFC 1950) via NSData's Compression support
 
     private static func zlibInflate(_ data: Data) -> Data? {
-        if let output = try? (data as NSData).decompressed(using: .zlib) {
-            return output as Data
-        }
-        return rawInflate(data)
-    }
-
-    /// Some sources hand `lx.utils.zlib.inflate` raw DEFLATE (RFC 1951)
-    /// data with no zlib header, which NSData's `.zlib` refuses; the
-    /// Compression framework's ZLIB codec is that raw form.
-    private static func rawInflate(_ data: Data) -> Data? {
-        for multiplier in [10, 40, 160] {
-            let capacity = data.count * multiplier + 65_536
-            guard capacity <= 64 * 1024 * 1024 else { return nil }
-            var output = Data(count: capacity)
-            let decoded = output.withUnsafeMutableBytes { outPtr -> Int in
-                data.withUnsafeBytes { inPtr -> Int in
-                    guard let outBase = outPtr.baseAddress, let inBase = inPtr.baseAddress else { return 0 }
-                    return compression_decode_buffer(
-                        outBase.assumingMemoryBound(to: UInt8.self), capacity,
-                        inBase.assumingMemoryBound(to: UInt8.self), data.count,
-                        nil, COMPRESSION_ZLIB)
-                }
-            }
-            if decoded > 0, decoded < capacity {
-                output.count = decoded
-                return output
-            }
-        }
-        return nil
+        guard let output = try? (data as NSData).decompressed(using: .zlib) else { return nil }
+        return output as Data
     }
 
     private static func zlibDeflate(_ data: Data) -> Data? {
@@ -368,13 +300,6 @@ final class LXJSEngine {
     private static let bootstrapJS = """
     window = globalThis;
     window.lx = lx;
-    globalThis.console = {
-        log: function() { __lxConsoleLog(Array.prototype.map.call(arguments, String).join(' ')); },
-        info: function() { __lxConsoleLog(Array.prototype.map.call(arguments, String).join(' ')); },
-        warn: function() { __lxConsoleLog(Array.prototype.map.call(arguments, String).join(' ')); },
-        error: function() { __lxConsoleLog(Array.prototype.map.call(arguments, String).join(' ')); },
-        debug: function() { __lxConsoleLog(Array.prototype.map.call(arguments, String).join(' ')); }
-    };
     if (typeof atob === 'undefined') {
         globalThis.atob = function(str) {
             var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
@@ -563,14 +488,6 @@ final class LXEngineManager {
             for (id, source) in engine.registeredSources { merged[id] = source }
         }
         return merged
-    }
-
-    /// The first recorded failure across all engines, for diagnostics.
-    func lastFailureReason() async -> String? {
-        for engine in await currentEngines() {
-            if let error = engine.lastError { return error }
-        }
-        return nil
     }
 
     func resolveMusicURL(source: String, musicInfo: [String: Any], quality: String) async -> String? {
