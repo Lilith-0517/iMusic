@@ -92,17 +92,16 @@ jobs:
           if-no-files-found: error
 
       # Publish a versioned GitHub Release with the IPA attached directly
-      # (no zip wrapper), tagged v<VERSION>-b<BUILD_NUMBER> where the build
-      # number is the commit count — so every install can be traced to an
-      # exact build from the repo's Releases page.
+      # (no zip wrapper), tagged v<VERSION> where VERSION is the app's
+      # marketing version derived from CHANGELOG.md above.
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v${VERSION}-b${BUILD_NUMBER}"
-          ASSET="dist/Kumone-iOS-${VERSION}-b${BUILD_NUMBER}.ipa"
+          TAG="v${VERSION}"
+          ASSET="dist/iMusic-${VERSION}.ipa"
           cp "dist/Kumone-iOS-${VERSION}.ipa" "$ASSET"
           gh release create "$TAG" "$ASSET" \
-            --title "Kumone ${VERSION} (build ${BUILD_NUMBER})" \
+            --title "iMusic ${VERSION}" \
             --notes "Unsigned IPA built from commit ${GITHUB_SHA:0:7}. Download the .ipa file below and install it with SideStore." \
           || gh release upload "$TAG" "$ASSET" --clobber
