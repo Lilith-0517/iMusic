@@ -316,6 +316,19 @@ final class AccountStore: ObservableObject {
         LocalLibraryStorage.shared.save(localLibrary)
     }
 
+    /// Backup restore: replaces the entire local library in one write —
+    /// playlists, liked tracks and the ID allocator — and republishes,
+    /// so the UI, the in-memory state and the on-disk file move
+    /// together. The caller clamps `nextPlaylistID` ahead of every
+    /// restored playlist ID.
+    func replaceLocalLibrary(playlists: [LocalPlaylist], likedTracks: [Track], nextPlaylistID: Int) {
+        localLibrary.nextPlaylistID = nextPlaylistID
+        localPlaylists = playlists
+        localLikedTracks = likedTracks
+        persistLocalLibrary()
+        NowPlayingManager.shared.refreshLikeState()
+    }
+
     /// Revoke by default. A login another device still offers is kept alive
     /// for it; sync still withdraws this device's record after sign-out.
     func logout() async throws {

@@ -39,6 +39,8 @@ struct SettingsSheet: View {
                         LXSourceSettingsView()
                     case .soundEffects:
                         SoundEffectsPage()
+                    case .backupRestore:
+                        BackupRestoreView()
                     }
                 }
         }
@@ -69,6 +71,8 @@ struct SettingsTabPage: View {
                         LXSourceSettingsView()
                     case .soundEffects:
                         SoundEffectsPage()
+                    case .backupRestore:
+                        BackupRestoreView()
                     }
                 }
         }
@@ -92,6 +96,7 @@ struct SettingsView: View {
         case lxSources
         #if os(iOS)
         case soundEffects
+        case backupRestore
         #endif
         #if os(macOS)
         case shortcuts
@@ -281,6 +286,14 @@ struct SettingsView: View {
                     Label("存储空间", systemImage: "internaldrive")
                 }
             }
+
+            #if os(iOS)
+            Section("数据") {
+                NavigationLink(value: SettingsPage.backupRestore) {
+                    Label("备份与恢复", systemImage: "externaldrive")
+                }
+            }
+            #endif
 
             #if os(macOS)
             Section("通用") {

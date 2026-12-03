@@ -426,6 +426,14 @@ final class SettingsManager: ObservableObject {
         if soundEffectPreset != .custom { soundEffectPreset = .custom }
     }
 
+    /// Backup restore: replaces the custom gains in one assignment —
+    /// the per-band editor path would also force the `.custom` preset,
+    /// which the restore must not do before the backed-up preset
+    /// itself is applied.
+    func restoreCustomEqualizerGains(_ gains: [Float]) {
+        customEqualizerGains = gains
+    }
+
     private func publishSoundEffectParameters() {
         SoundEffectParameterStore.publish(SoundEffectParameters(
             preset: soundEffectPreset,

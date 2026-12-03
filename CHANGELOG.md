@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.4.0 - 2026-12-04
+
+### Added
+
+- **iOS**: Global backup & restore in Settings → 数据 → 备份与恢复 — export one JSON backup file via the share sheet with independently selectable portions (settings: quality, appearance and accent color, playback and lyric preferences, gray-track unlock and enabled sources, cache policy, sound effects; playlists: all local playlists and 我喜欢的音乐 with full track metadata and custom covers embedded), and restore from a file with a pre-restore summary (backup date and contents), per-portion selection and a replacement warning; files are validated for format and schema version before anything is applied.
+
+---
+
+### 新增
+
+- **iOS**：设置 → 数据新增「备份与恢复」——可导出一个 JSON 备份文件（通过分享面板保存），备份内容可分开勾选（设置：音质、外观与主题色、播放与歌词偏好、灰色歌曲解锁与已启用音源、缓存策略、音效；歌单：全部本地歌单与「我喜欢的音乐」，含完整歌曲信息与嵌入的自定义封面）；恢复时先选文件查看摘要（备份时间与所含内容），再勾选要恢复的部分，界面会明确提示恢复将替换所选类别的当前数据，文件会先校验格式与结构版本，不合法的文件不会被应用。
+
 ## 1.3.0 - 2026-12-04
 
 ### Added
