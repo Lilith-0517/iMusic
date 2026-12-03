@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.5.1 - 2026-12-04
+
+### Improved
+
+- The Now Playing progress bar now matches the iOS system style: a thick, fully rounded capsule with the elapsed portion filled solid and no knob, which grows slightly taller while scrubbing and settles back on release; drag-to-seek behavior and the elapsed / total-duration labels are unchanged.
+
+---
+
+### 改进
+
+- 播放页进度条改为 iOS 系统同款样式：粗圆角胶囊条，已播部分实心填充、没有小球，拖动时条身微微变粗、松手后恢复；拖动定位与左右两端的已播 / 总时长标签保持不变。
+
 ## 1.5.0 - 2026-12-04
 
 ### Added

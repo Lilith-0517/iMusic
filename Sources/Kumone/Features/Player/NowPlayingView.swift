@@ -2865,13 +2865,12 @@ private struct MinimalTransportControls: View {
 #endif
 
 
-// MARK: - Scrubber (white-on-dark variant)
+// MARK: - Scrubber (iOS system-style bar, white-on-dark)
 
 struct NowPlayingScrubber: View {
     @EnvironmentObject private var player: PlayerService
     @ObservedObject private var clock = PlayerService.shared.clock
 
-    @State private var isHovering = false
     @State private var isDragging = false
     @State private var dragProgress: Double = 0
 
@@ -2881,6 +2880,10 @@ struct NowPlayingScrubber: View {
         return min(max(value / player.duration, 0), 1)
     }
 
+    /// Like the iOS system now-playing bar: a thick capsule with no thumb
+    /// that grows slightly while scrubbing, then settles back on release.
+    private var barHeight: CGFloat { isDragging ? 11 : 7 }
+
     var body: some View {
         VStack(spacing: 5) {
             GeometryReader { geo in
@@ -2888,16 +2891,10 @@ struct NowPlayingScrubber: View {
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(.white.opacity(0.25))
-                        .frame(height: 4)
+                        .frame(height: barHeight)
                     Capsule()
                         .fill(.white)
-                        .frame(width: max(4, width * fraction), height: 4)
-                    Circle()
-                        .fill(.white)
-                        .frame(width: thumbDiameter, height: thumbDiameter)
-                        .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-                        .offset(x: width * fraction - thumbDiameter / 2)
-                        .opacity(isHovering || isDragging ? 1 : 0)
+                        .frame(width: width * fraction, height: barHeight)
                 }
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
@@ -2917,9 +2914,7 @@ struct NowPlayingScrubber: View {
                 )
             }
             .frame(height: 14)
-            .onHover { hovering in
-                withAnimation(AppAnimation.quick) { isHovering = hovering }
-            }
+            .animation(.spring(response: 0.24, dampingFraction: 0.72), value: isDragging)
 
             HStack {
                 Text(Formatters.duration(isDragging ? dragProgress : clock.progress))
@@ -2929,10 +2924,6 @@ struct NowPlayingScrubber: View {
             .font(.system(size: 10.5).monospacedDigit())
             .foregroundStyle(.white.opacity(0.55))
         }
-    }
-
-    private var thumbDiameter: CGFloat {
-        isDragging ? 13 : (isHovering ? 11 : 9)
     }
 }
 
