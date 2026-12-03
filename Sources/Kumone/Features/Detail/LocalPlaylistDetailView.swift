@@ -37,12 +37,16 @@ struct LocalPlaylistDetailView: View {
     }
 
     var body: some View {
-        TrackListScrollView(trackIDs: visibleTracks.map(\.id), pinnedAccessory: searchAccessory) {
+        TrackListScrollView(trackIDs: visibleTracks.map(\.id)) {
             VStack(alignment: .leading, spacing: 20) {
                 if let playlist {
                     header(playlist)
                         .padding(.horizontal, Theme.Layout.contentInset)
                         .padding(.top, 16)
+                    if !playlist.tracks.isEmpty {
+                        searchField
+                            .padding(.horizontal, Theme.Layout.contentInset)
+                    }
                     if playlist.tracks.isEmpty {
                         EmptyStateView(icon: "music.note.list", title: "歌单还是空的",
                                        subtitle: "在歌曲菜单里选「收藏到歌单…」添加，或用右上角菜单「导入歌单」批量导入")
@@ -86,22 +90,28 @@ struct LocalPlaylistDetailView: View {
                     }
                 } else {
                     ToolbarItem(placement: .primaryAction) {
+                        sortMenu
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            showEdit = true
+                        } label: {
+                            Image(systemName: "pencil")
+                        }
+                        .accessibilityLabel("编辑歌单")
+                    }
+                    ToolbarItem(placement: .primaryAction) {
                         Menu {
                             Button {
-                                showEdit = true
+                                showImport = true
                             } label: {
-                                Label("编辑歌单", systemImage: "pencil")
+                                Label("导入歌单", systemImage: "square.and.arrow.down")
                             }
                             Button {
                                 renameText = playlist?.name ?? ""
                                 showRename = true
                             } label: {
-                                Label("重命名", systemImage: "textformat")
-                            }
-                            Button {
-                                showImport = true
-                            } label: {
-                                Label("导入歌单", systemImage: "square.and.arrow.down")
+                                Label("重命名", systemImage: "pencil")
                             }
                             Button {
                                 isSelecting = true
@@ -115,7 +125,6 @@ struct LocalPlaylistDetailView: View {
                             }
                         } label: {
                             Image(systemName: "ellipsis")
-                                .foregroundStyle(.primary)
                         }
                         .accessibilityLabel("更多")
                     }
@@ -141,14 +150,14 @@ struct LocalPlaylistDetailView: View {
         } message: {
             Text("删除后无法恢复")
         }
-        .sheet(isPresented: $showImport) {
-            PlaylistImportView(playlistID: playlistID)
-        }
         .sheet(isPresented: $showEdit) {
             LocalPlaylistEditView(playlistID: playlistID, onDeleted: { dismiss() })
         }
+        .sheet(isPresented: $showImport) {
+            PlaylistImportView(target: .playlist(playlistID))
+        }
         .sheet(isPresented: $showReorder) {
-            LocalPlaylistReorderView(playlistID: playlistID)
+            LocalPlaylistReorderView(target: .playlist(playlistID))
         }
         .onChange(of: playlist?.tracks.count) { _ in
             // Keep the selection honest when tracks leave by other paths.
@@ -180,31 +189,12 @@ struct LocalPlaylistDetailView: View {
                 Label("手动排序", systemImage: "line.3.horizontal")
             }
         } label: {
-            HStack(spacing: 3) {
-                Image(systemName: "arrow.up.arrow.down")
-                    .font(.system(size: 10, weight: .semibold))
-                Text(playlist?.effectiveSort.title ?? "")
-                    .font(.system(size: 12.5))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(.secondary)
+            Image(systemName: "arrow.up.arrow.down")
         }
         .accessibilityLabel("排序")
     }
 
     // MARK: Search
-
-    /// The in-playlist search as a floating glass capsule: the scroll
-    /// scaffold pins it between the header and the track list, where
-    /// it hovers over the rows once they scroll underneath it.
-    private var searchAccessory: AnyView? {
-        guard let playlist, !playlist.tracks.isEmpty else { return nil }
-        return AnyView(
-            searchField
-                .padding(.horizontal, Theme.Layout.contentInset)
-                .padding(.vertical, 8)
-        )
-    }
 
     private var searchField: some View {
         HStack(spacing: 8) {
@@ -228,10 +218,9 @@ struct LocalPlaylistDetailView: View {
                 .accessibilityLabel("清除搜索")
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .compatGlass(in: Capsule())
-        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.secondary.opacity(0.12), in: Capsule())
     }
 
     // MARK: Multi-select
@@ -282,14 +271,9 @@ struct LocalPlaylistDetailView: View {
                 Text(playlist.name)
                     .font(.system(size: 20, weight: .bold))
                     .lineLimit(2)
-                HStack(spacing: 8) {
-                    Text("\(playlist.trackCount) 首 · 本地歌单")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    sortMenu
-                }
+                Text("\(playlist.trackCount) 首 · 本地歌单")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.secondary)
                 HStack(spacing: 10) {
                     Button {
                         player.play(tracks: visibleTracks, source: .playlist(playlistID))

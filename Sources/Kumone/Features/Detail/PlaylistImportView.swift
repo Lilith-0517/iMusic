@@ -2,12 +2,12 @@ import SwiftUI
 
 /// The 导入歌单 sheet: paste a NetEase/QQ playlist link or a plain-text
 /// song list, and every song is matched to the best playable copy
-/// across platforms (see `PlaylistImportMatcher`) and added to this
-/// local playlist. Progress is shown while it runs; the result phase
-/// reports imported / skipped / failed counts and names every song
-/// that no source could serve.
+/// across platforms (see `PlaylistImportMatcher`) and added to the
+/// target collection — a local playlist, or 我喜欢的音乐. Progress is
+/// shown while it runs; the result phase reports imported / skipped /
+/// failed counts and names every song that no source could serve.
 struct PlaylistImportView: View {
-    let playlistID: Int
+    let target: LocalCollectionTarget
 
     @EnvironmentObject private var account: AccountStore
     @Environment(\.dismiss) private var dismiss
@@ -86,7 +86,7 @@ struct PlaylistImportView: View {
             }
             Section {
                 Button {
-                    model.start(playlistID: playlistID, account: account)
+                    model.start(target: target, account: account)
                 } label: {
                     HStack {
                         Spacer()
@@ -102,7 +102,7 @@ struct PlaylistImportView: View {
                 }
                 .disabled(model.isFetching)
             } footer: {
-                Text("逐首搜索并验证可播放音源，优先原唱、有歌词、音质高的版本；歌单较大时需要等一会儿。歌单里已有的歌会自动跳过。")
+                Text("逐首搜索并验证可播放音源，优先原唱、有歌词、音质高的版本；歌单较大时需要等一会儿。已有的歌会自动跳过。")
             }
         }
     }
@@ -135,12 +135,19 @@ struct PlaylistImportView: View {
 
     // MARK: Result
 
+    private var skippedTitle: String {
+        switch target {
+        case .playlist: return String(localized: "已跳过（歌单已有）")
+        case .likedSongs: return String(localized: "已跳过（已在喜欢中）")
+        }
+    }
+
     private var resultView: some View {
         List {
             if let outcome = model.outcome {
                 Section {
                     resultRow("已导入", count: outcome.imported.count, color: .green)
-                    resultRow("已跳过（歌单已有）", count: outcome.skippedCount, color: .secondary)
+                    resultRow(skippedTitle, count: outcome.skippedCount, color: .secondary)
                     resultRow("未找到可用音源", count: outcome.failures.count, color: .red)
                 }
                 if !outcome.failures.isEmpty {
@@ -207,17 +214,17 @@ final class PlaylistImportModel: ObservableObject {
         task = nil
     }
 
-    func start(playlistID: Int, account: AccountStore) {
+    func start(target: LocalCollectionTarget, account: AccountStore) {
         cancel()
         errorMessage = nil
         outcome = nil
         doneCount = 0
         totalCount = 0
         currentTitle = ""
-        task = Task { await run(playlistID: playlistID, account: account) }
+        task = Task { await run(target: target, account: account) }
     }
 
-    private func run(playlistID: Int, account: AccountStore) async {
+    private func run(target: LocalCollectionTarget, account: AccountStore) async {
         // Snapshot the settings once: one import, one configuration.
         let enabled = SettingsManager.shared.enabledAudioSourceIDs
         var platforms: [TrackPlatform] = [.netease]
@@ -263,7 +270,15 @@ final class PlaylistImportModel: ObservableObject {
 
         phase = .importing
         totalCount = sources.count
-        let existing = account.localPlaylist(id: playlistID)?.tracks ?? []
+        // The target decides what "already there" means and where a
+        // matched track lands; the matching itself is identical.
+        let existing: [Track]
+        switch target {
+        case .playlist(let playlistID):
+            existing = account.localPlaylist(id: playlistID)?.tracks ?? []
+        case .likedSongs:
+            existing = account.localLikedTracks
+        }
         let result = await PlaylistImportRunner.run(
             sources: sources,
             existingTracks: existing,
@@ -275,7 +290,12 @@ final class PlaylistImportModel: ObservableObject {
                     : "\(source.title) - \(source.artistDisplay)"
             },
             onImported: { track in
-                account.addTrack(track, toLocalPlaylist: playlistID)
+                switch target {
+                case .playlist(let playlistID):
+                    account.addTrack(track, toLocalPlaylist: playlistID)
+                case .likedSongs:
+                    account.addTrackToLocalLiked(track)
+                }
             })
         if Task.isCancelled {
             phase = .input
