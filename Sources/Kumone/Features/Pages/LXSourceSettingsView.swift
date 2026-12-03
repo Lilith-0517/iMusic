@@ -1,5 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(iOS)
+import UIKit
+#endif
 
 /// Settings page for LX custom sources: import `.js` scripts by URL or
 /// file, enable/disable them, refresh URL-imported ones, delete them.
@@ -27,6 +30,31 @@ struct LXSourceSettingsView: View {
     }
 
     var body: some View {
+        platformImportPresenter(content: mainList)
+    }
+
+    /// Presents the file picker for the platform: a real
+    /// `UIDocumentPickerViewController` on iOS (SwiftUI's `.fileImporter`
+    /// proved unreliable in this view — the picker opened but taps never
+    /// selected, with any content-type list; the picker's `asCopy` mode
+    /// also hands us a plain local file, no security scope needed), and
+    /// `.fileImporter` on macOS, where it works.
+    @ViewBuilder
+    private func platformImportPresenter<Content: View>(content: Content) -> some View {
+        #if os(iOS)
+        content.sheet(isPresented: $showingFileImport) {
+            DocumentPicker { url in importFromFile(.success(url)) }
+                .ignoresSafeArea()
+        }
+        #else
+        content.fileImporter(isPresented: $showingFileImport,
+                             allowedContentTypes: Self.importContentTypes) { result in
+            importFromFile(result)
+        }
+        #endif
+    }
+
+    private var mainList: some View {
         List {
             Section {
                 ForEach(store.scripts) { script in
@@ -81,10 +109,6 @@ struct LXSourceSettingsView: View {
             Button("导入") { importFromURL() }
         } message: {
             Text("粘贴音源脚本的直链地址（GitHub 链接会自动转换为 raw 地址）。")
-        }
-        .fileImporter(isPresented: $showingFileImport,
-                      allowedContentTypes: Self.importContentTypes) { result in
-            importFromFile(result)
         }
         .confirmationDialog(
             "删除音源「\(pendingDeletion?.name ?? "")」？",
@@ -220,3 +244,37 @@ struct LXSourceSettingsView: View {
         }
     }
 }
+
+#if os(iOS)
+/// A real `UIDocumentPickerViewController`, used because SwiftUI's
+/// `.fileImporter` silently ignored taps in this view. `asCopy` delivers
+/// a local copy of the picked file, readable without security scoping.
+private struct DocumentPicker: UIViewControllerRepresentable {
+    var onPick: (URL) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data, .item], asCopy: true)
+        picker.delegate = context.coordinator
+        picker.allowsMultipleSelection = false
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onPick: onPick)
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (URL) -> Void
+
+        init(onPick: @escaping (URL) -> Void) {
+            self.onPick = onPick
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            if let url = urls.first { onPick(url) }
+        }
+    }
+}
+#endif
