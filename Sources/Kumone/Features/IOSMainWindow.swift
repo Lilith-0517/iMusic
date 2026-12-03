@@ -266,12 +266,12 @@ public struct IOSMainWindow: View {
                 tabStack(.explore) { ExploreView() }
             }
 
-            Tab("设置", systemImage: "gearshape", value: .settings) {
-                SettingsTabPage()
-            }
-
             Tab("我的", systemImage: "person.crop.circle", value: .library) {
                 tabStack(.library) { IOSLibraryView(showLogin: $showLogin) }
+            }
+
+            Tab("设置", systemImage: "gearshape", value: .settings) {
+                SettingsTabPage()
             }
 
             Tab(value: .search, role: .search) {
@@ -375,9 +375,9 @@ extension IOSMainWindow {
     static let tabItems: [GlassTabBar.Item] = [
         .init(tab: .home, title: "推荐", icon: "house"),
         .init(tab: .explore, title: "精选", icon: "square.grid.2x2"),
-        .init(tab: .settings, title: "设置", icon: "gearshape"),
-        .init(tab: .search, title: "搜索", icon: "magnifyingglass"),
         .init(tab: .library, title: "我的", icon: "person.crop.circle"),
+        .init(tab: .search, title: "搜索", icon: "magnifyingglass"),
+        .init(tab: .settings, title: "设置", icon: "gearshape"),
     ]
 }
 
