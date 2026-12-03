@@ -11,13 +11,13 @@
 
 ### Improved
 
-- The Now Playing progress bar now matches the iOS system style: a thick, fully rounded capsule with the elapsed portion filled solid and no knob, which grows slightly taller while scrubbing and settles back on release; drag-to-seek behavior and the elapsed / total-duration labels are unchanged.
+- The Now Playing progress bar now matches the iOS system style: a thick, fully rounded capsule with the elapsed portion filled solid and no knob, which grows slightly taller while scrubbing and settles back on release; the right time label now shows the remaining time by default and can be tapped to switch back to the total duration.
 
 ---
 
 ### 改进
 
-- 播放页进度条改为 iOS 系统同款样式：粗圆角胶囊条，已播部分实心填充、没有小球，拖动时条身微微变粗、松手后恢复；拖动定位与左右两端的已播 / 总时长标签保持不变。
+- 播放页进度条改为 iOS 系统同款样式：粗圆角胶囊条，已播部分实心填充、没有小球，拖动时条身微微变粗、松手后恢复；右侧时间默认显示剩余时长（带负号），点一下可切回总时长。
 
 ## 1.5.0 - 2026-12-04
 

@@ -2873,11 +2873,20 @@ struct NowPlayingScrubber: View {
 
     @State private var isDragging = false
     @State private var dragProgress: Double = 0
+    /// Right label shows the remaining time (Apple style) by default;
+    /// tapping it toggles back to the total duration.
+    @State private var showsRemainingTime = true
 
     private var fraction: Double {
         guard player.duration > 0 else { return 0 }
         let value = isDragging ? dragProgress : clock.progress
         return min(max(value / player.duration, 0), 1)
+    }
+
+    private var rightTimeLabel: String {
+        guard showsRemainingTime else { return Formatters.duration(player.duration) }
+        let elapsed = isDragging ? dragProgress : clock.progress
+        return "-" + Formatters.duration(max(player.duration - elapsed, 0))
     }
 
     /// Like the iOS system now-playing bar: a thick capsule with no thumb
@@ -2919,7 +2928,9 @@ struct NowPlayingScrubber: View {
             HStack {
                 Text(Formatters.duration(isDragging ? dragProgress : clock.progress))
                 Spacer()
-                Text(Formatters.duration(player.duration))
+                Text(rightTimeLabel)
+                    .contentShape(Rectangle())
+                    .onTapGesture { showsRemainingTime.toggle() }
             }
             .font(.system(size: 10.5).monospacedDigit())
             .foregroundStyle(.white.opacity(0.55))
