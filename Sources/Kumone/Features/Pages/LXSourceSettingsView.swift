@@ -41,6 +41,31 @@ struct LXSourceSettingsView: View {
     }
 
     var body: some View {
+        platformImportPresenter(content: mainList)
+    }
+
+    /// Presents the file picker for the platform: a real
+    /// `UIDocumentPickerViewController` on iOS (SwiftUI's `.fileImporter`
+    /// proved unreliable in this view — the picker opened but taps never
+    /// selected, with any content-type list; the picker's `asCopy` mode
+    /// also hands us a plain local file, no security scope needed), and
+    /// `.fileImporter` on macOS, where it works.
+    @ViewBuilder
+    private func platformImportPresenter<Content: View>(content: Content) -> some View {
+        #if os(iOS)
+        content.sheet(isPresented: $showingFileImport) {
+            DocumentPicker { url in importPickedFile(url) }
+                .ignoresSafeArea()
+        }
+        #else
+        content.fileImporter(isPresented: $showingFileImport,
+                             allowedContentTypes: Self.importContentTypes) { result in
+            importFromFile(result)
+        }
+        #endif
+    }
+
+    private var mainList: some View {
         List {
             Section {
                 ForEach(store.scripts) { script in
@@ -140,21 +165,6 @@ struct LXSourceSettingsView: View {
         } message: {
             Text("粘贴音源脚本的直链地址（GitHub 链接会自动转换为 raw 地址）。")
         }
-        #if os(iOS)
-        // SwiftUI's .fileImporter proved unreliable in this view (the
-        // picker opened but taps never selected, with any content-type
-        // list) — present a real UIDocumentPickerViewController instead.
-        // `asCopy` hands us a plain local file, no security scope needed.
-        .sheet(isPresented: $showingFileImport) {
-            DocumentPicker { url in importPickedFile(url) }
-                .ignoresSafeArea()
-        }
-        #else
-        .fileImporter(isPresented: $showingFileImport,
-                      allowedContentTypes: Self.importContentTypes) { result in
-            importFromFile(result)
-        }
-        #endif
         .confirmationDialog(
             "删除音源「\(pendingDeletion?.name ?? "")」？",
             isPresented: Binding(

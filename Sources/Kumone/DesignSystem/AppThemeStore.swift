@@ -34,7 +34,11 @@ final class AppThemeStore: ObservableObject {
     }
 
     var isCustomAccent: Bool {
-        Self.storedComponents() != Self.defaultComponents
+        let stored = Self.storedComponents()
+        let defaults = Self.defaultComponents
+        return stored.red != defaults.red
+            || stored.green != defaults.green
+            || stored.blue != defaults.blue
     }
 
     func setAccent(_ color: Color) {
