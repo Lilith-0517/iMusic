@@ -86,19 +86,31 @@ enum PlatformLyricService {
         else { return nil }
         let krctype = intValue(candidate["krctype"]) ?? 0
         let contenttype = intValue(candidate["contenttype"]) ?? 0
-        let format = (krctype == 1 && contenttype != 1) ? "krc" : "lrc"
-        let downloadURL = "http://lyrics.kugou.com/download?ver=1&client=pc"
-            + "&id=\(id)&accesskey=\(accessKey)&fmt=\(format)&charset=utf8"
-        let download = try await json(for: kugouRequest(downloadURL))
-        guard let content = download["content"] as? String,
-              let raw = Data(base64Encoded: content)
-        else { return nil }
-        if (download["fmt"] as? String) == "krc" {
-            guard let decoded = decodeKRC(raw) else { return nil }
+        let wantsKRC = krctype == 1 && contenttype != 1
+        if wantsKRC,
+           let raw = try await kugouLyricDownload(id: id, accessKey: accessKey, format: "krc"),
+           let decoded = decodeKRC(raw),
+           !LyricsParser.parseLRC(decoded.lyric).isEmpty {
             return makeResponse(lrc: decoded.lyric, tlyric: decoded.tlyric, romalrc: decoded.romaji)
         }
-        guard let lrc = String(data: raw, encoding: .utf8) else { return nil }
+        // The same candidate also serves a plain-LRC download. It is
+        // both the normal path for non-KRC candidates and the fallback
+        // when a KRC payload decodes to nothing usable — the KRC
+        // inflate has already silently failed on device once while
+        // every off-device check passed, so no KuGou lyric should ever
+        // depend on it alone.
+        guard let raw = try await kugouLyricDownload(id: id, accessKey: accessKey, format: "lrc"),
+              let lrc = String(data: raw, encoding: .utf8)
+        else { return nil }
         return makeResponse(lrc: lrc)
+    }
+
+    private static func kugouLyricDownload(id: String, accessKey: String, format: String) async throws -> Data? {
+        let url = "http://lyrics.kugou.com/download?ver=1&client=pc"
+            + "&id=\(id)&accesskey=\(accessKey)&fmt=\(format)&charset=utf8"
+        let download = try await json(for: kugouRequest(url))
+        guard let content = download["content"] as? String else { return nil }
+        return Data(base64Encoded: content, options: .ignoreUnknownCharacters)
     }
 
     private static func kugouRequest(_ url: String) -> URLRequest {
@@ -124,26 +136,27 @@ enum PlatformLyricService {
     }
 
     /// The XORed KRC payload is a true RFC 1950 zlib stream (it starts
-    /// `78 9c`, verified live against KuGou's servers). NSData's
-    /// `.zlib` works on the raw DEFLATE form and throws on such streams
-    /// — the original code therefore decoded nothing on device and
-    /// every KuGou track settled on "no lyrics" (the development-time
-    /// check had decoded the same payload with Python's zlib, which
-    /// accepts both forms and masked the difference). Try, in order:
-    /// NSData on the payload as-is, raw inflate of the payload as-is,
-    /// then — for a zlib-headed stream — raw inflate past the 2-byte
-    /// header (the trailing Adler-32 is simply never read by the raw
-    /// decoder). The raw form is the Compression framework's ZLIB
+    /// `78 9c`, verified live against KuGou's servers), so the
+    /// format-correct decode is raw DEFLATE past the 2-byte header
+    /// (the trailing Adler-32 is simply never read by the raw decoder)
+    /// — try that FIRST. The earlier order asked NSData and the raw
+    /// decoder to fail on the headed stream before reaching it; every
+    /// off-device replay said they fail cleanly, yet on device no
+    /// KuGou lyric ever survived, so a headed-stream attempt returning
+    /// a non-nil but wrong/empty result and being accepted as
+    /// "decoded" is the standing explanation. The headed attempts stay
+    /// as fallbacks for payloads that turn out not to be zlib-headed
+    /// after all. The raw form is the Compression framework's ZLIB
     /// codec, the same one LXJSEngine.rawInflate uses.
     private static func inflateKRC(_ data: Data) -> Data? {
+        if data.count > 2, data[data.startIndex] == 0x78,
+           let output = rawInflateKRC(data.dropFirst(2)) {
+            return output
+        }
         if let output = try? (data as NSData).decompressed(using: .zlib) {
             return output as Data
         }
-        if let output = rawInflateKRC(data) { return output }
-        if data.count > 2, data[data.startIndex] == 0x78 {
-            return rawInflateKRC(data.dropFirst(2))
-        }
-        return nil
+        return rawInflateKRC(data)
     }
 
     private static func rawInflateKRC(_ data: Data) -> Data? {

@@ -830,8 +830,8 @@ final class PlayerService: ObservableObject {
             if track.platform == .migu {
                 // Migu is the exception to the LX-first order below: it
                 // has a fast native flow, while an LX script that cannot
-                // serve the track burns the engine's 25 s timeout on
-                // every quality tier — the chain appeared to hang with
+                // serve the track burns the engine's full timeout
+                // before failing — the chain appeared to hang with
                 // no error. Native first, then LX under an overall
                 // deadline, then the provider chain as usual.
                 if let native = await PlatformAudioResolver.resolveNative(track) {

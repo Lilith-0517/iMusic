@@ -108,24 +108,36 @@ actor ImageCache {
     /// actor before SwiftUI displays them, with a bounded pixel allocation.
     private static func decode(_ data: Data, for url: URL) -> PlatformImage? {
         guard let limit = thumbnailLimit(for: url) else {
-            if let image = PlatformImage(data: data) { return image }
-            // PlatformImage's convenience decoder has no WebP support,
-            // but Migu's CDN serves its covers as .webp — those all
-            // rendered as placeholders. ImageIO decodes WebP on every
-            // supported OS version, so fall back to it.
-            guard let source = CGImageSourceCreateWithData(data as CFData, [
-                kCGImageSourceShouldCache: false,
-            ] as CFDictionary), let image = CGImageSourceCreateImageAtIndex(source, 0, [
-                kCGImageSourceShouldCacheImmediately: true,
-            ] as CFDictionary) else { return nil }
-            return platformImage(image)
+            return fullImage(data)
         }
-        guard let source = CGImageSourceCreateWithData(data as CFData, [
+        if let source = CGImageSourceCreateWithData(data as CFData, [
             kCGImageSourceShouldCache: false,
         ] as CFDictionary), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceThumbnailMaxPixelSize: limit,
             kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+        ] as CFDictionary) {
+            return platformImage(image)
+        }
+        // Thumbnail creation refuses some payloads the full-image
+        // decoder handles: Migu's WebP covers stayed gray in search
+        // rows (which request a `param` size and land here) while the
+        // same URLs decoded fine at full size in the player, which
+        // takes the no-param branch. Fall back to the full decode;
+        // the row scales the image down itself.
+        return fullImage(data)
+    }
+
+    private static func fullImage(_ data: Data) -> PlatformImage? {
+        if let image = PlatformImage(data: data) { return image }
+        // PlatformImage's convenience decoder has no WebP support,
+        // but Migu's CDN serves its covers as .webp — those all
+        // rendered as placeholders. ImageIO decodes WebP on every
+        // supported OS version, so fall back to it.
+        guard let source = CGImageSourceCreateWithData(data as CFData, [
+            kCGImageSourceShouldCache: false,
+        ] as CFDictionary), let image = CGImageSourceCreateImageAtIndex(source, 0, [
             kCGImageSourceShouldCacheImmediately: true,
         ] as CFDictionary) else { return nil }
         return platformImage(image)

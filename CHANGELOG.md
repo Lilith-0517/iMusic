@@ -7,6 +7,22 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.1.3 - 2026-12-04
+
+### Fixed
+
+- **iOS**: Kugou lyrics are hardened against the KRC decode failing silently on device — the zlib-headed inflate is now tried first in its format-correct form, and if a candidate's KRC payload still yields nothing usable, the same candidate's plain-LRC download is used instead.
+- **iOS**: Migu cover artwork in search rows now displays — rows request a thumbnail size, and that decode branch lacked the WebP fallback the full-size branch got in 1.1.2; it now falls back to the full-image decode when thumbnail creation refuses a payload.
+- **iOS**: LX resolution of slow aggregate sources no longer dies against the engine timeout — the per-request budget is 60 seconds with the timeout itself recorded for the failure message, the player no longer restarts the script once per quality tier (scripts degrade internally, as in lx-music's own client), and `currentScriptInfo.rawScript` is provided so sources that read their header configuration work as written.
+
+---
+
+### 修复
+
+- **iOS**：酷狗歌词对 KRC 解码在真机上静默失败做了兜底——带 zlib 头的解压改为先按正确格式尝试，若某候选的 KRC 仍解不出可用歌词，自动改用同一候选的纯文本 LRC 下载。
+- **iOS**：咪咕搜索列表封面恢复显示——列表行请求的是缩略图尺寸，该解码分支缺少 1.1.2 给全图分支加的 WebP 回退；现已在缩略图生成失败时回退到全图解码。
+- **iOS**：LX 解析慢速聚合源不再被引擎超时掐死——单次预算提高到 60 秒且超时本身会记录到失败提示中；播放器不再逐音质重启脚本（脚本内部自行降级，与 lx-music 官方客户端一致）；补上 `currentScriptInfo.rawScript`，读取自身头部配置的音源可正常工作。
+
 ## 1.1.2 - 2026-12-04
 
 ### Fixed

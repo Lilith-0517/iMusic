@@ -74,10 +74,21 @@ final class LXJSEngine {
                 let requestID = self.pendingCounter
                 self.pending[requestID] = continuation
                 let timeout = DispatchWorkItem { [weak self] in
+                    // A timeout used to be the one silent failure: the
+                    // resolve returned nil with nothing recorded, so
+                    // the failure toast could not tell "script too
+                    // slow" from "script refused the track".
+                    self?.recordError("LX 脚本解析超时（60 秒未返回）")
                     self?.finish(requestID: requestID, url: nil)
                 }
                 self.pendingTimeouts[requestID] = timeout
-                self.queue.asyncAfter(deadline: .now() + 25, execute: timeout)
+                // 60 s, not 25: aggregate sources walk long backend
+                // ladders with per-request 5 s timeouts of their own
+                // (the user's aggregate needed ~20 s for one KuWo
+                // lossless URL on a fast network, before any
+                // device-side latency), and a 25 s cap killed resolves
+                // that were about to succeed.
+                self.queue.asyncAfter(deadline: .now() + 60, execute: timeout)
                 self.tryHandler(index: 0, requestID: requestID, source: source,
                                 musicInfo: musicInfo, quality: quality)
             }
@@ -170,7 +181,10 @@ final class LXJSEngine {
             "updateAlert": "updateAlert",
             "showConfigView": "showConfigView",
         ], forKeyedSubscript: "EVENT_NAMES" as NSString)
-        var info: [String: Any] = ["name": script.name]
+        // `rawScript` belongs to the lx-music contract: sources read
+        // their own header annotations (cookies, config) out of it.
+        // Without it those sources silently run unconfigured.
+        var info: [String: Any] = ["name": script.name, "rawScript": script.code]
         if let version = script.version { info["version"] = version }
         if let description = script.scriptDescription { info["description"] = description }
         lx.setObject(info, forKeyedSubscript: "currentScriptInfo" as NSString)

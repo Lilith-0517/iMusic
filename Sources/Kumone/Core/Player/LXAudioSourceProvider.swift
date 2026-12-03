@@ -27,13 +27,25 @@ struct LXAudioSourceProvider: AudioSourceProvider {
         let requested = await MainActor.run {
             Self.quality(for: SettingsManager.shared.audioQuality)
         }
-        // Try the requested tier, then walk down — the same downgrade
-        // ladder KMusic's PlaybackResolver applies.
+        // Ask at the requested tier, then once at the next tier down.
+        // The old per-tier ladder restarted the script for every tier,
+        // but LX scripts receive the requested tier as `info.type` and
+        // degrade internally — aggregate sources walk their whole
+        // backend/quality ladder inside a single request (lx-music's
+        // own client also asks once) — so restarts only multiplied the
+        // wait against the engine timeout (four calls × the cap for a
+        // track the script was still working on). The single lower
+        // retry covers strict scripts that answer only an exact tier.
         let startIndex = Self.qualityLadder.firstIndex(of: requested) ?? 1
         let declared = await LXEngineManager.shared.registeredSources()[source]?.qualitys ?? []
-        for index in stride(from: startIndex, through: 0, by: -1) {
-            let quality = Self.qualityLadder[index]
-            if !declared.isEmpty, !declared.contains(quality) { continue }
+        var attempts: [String] = []
+        if declared.isEmpty || declared.contains(requested) { attempts.append(requested) }
+        for index in stride(from: startIndex - 1, through: 0, by: -1) {
+            let tier = Self.qualityLadder[index]
+            if declared.isEmpty || declared.contains(tier) { attempts.append(tier); break }
+        }
+        if attempts.isEmpty { attempts = [requested] }
+        for quality in attempts {
             guard !Task.isCancelled else { return nil }
             if let urlString = await LXEngineManager.shared.resolveMusicURL(
                 source: source, musicInfo: musicInfo, quality: quality
