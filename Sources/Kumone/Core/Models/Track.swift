@@ -35,6 +35,16 @@ struct AlbumRef: Codable, Hashable, Identifiable {
     }
 }
 
+/// The platform a track's metadata came from. Raw values are the LX source
+/// ids, so `platform.rawValue` can be handed to an LX script unchanged.
+enum TrackPlatform: String, Codable, Hashable {
+    case netease = "wy"
+    case kuwo = "kw"
+    case kugou = "kg"
+    case qq = "tx"
+    case migu = "mg"
+}
+
 /// A unified track model that decodes both the "v3" song shape (`ar`/`al`/`dt`)
 /// and the legacy shape (`artists`/`album`/`duration`).
 struct Track: Codable, Hashable, Identifiable {
@@ -54,6 +64,12 @@ struct Track: Codable, Hashable, Identifiable {
     let isCloud: Bool
     /// Some endpoints (cloudsearch, FM) embed the privilege in the track itself.
     let embeddedPrivilege: TrackPrivilege?
+    /// Origin platform; `.netease` for everything the NetEase API returns.
+    let platform: TrackPlatform
+    /// The platform-native song id in string form (Kuwo rid, Kugou hash,
+    /// QQ songmid, Migu copyrightId). Nil for NetEase tracks, whose `id`
+    /// is already the native id.
+    let platformID: String?
 
     var artistNames: String { artists.map(\.name).joined(separator: " / ") }
     var duration: TimeInterval { TimeInterval(durationMS) / 1000 }
@@ -66,6 +82,7 @@ struct Track: Codable, Hashable, Identifiable {
         case dt, duration
         case alia, alias
         case tns, fee, mv, no, cd, noCopyrightRcmd, pc, privilege
+        case platform, platformID
     }
 
     init(from decoder: Decoder) throws {
@@ -90,6 +107,57 @@ struct Track: Codable, Hashable, Identifiable {
             && (try? c.decodeNil(forKey: .noCopyrightRcmd)) == false
         isCloud = c.contains(.pc) && (try? c.decodeNil(forKey: .pc)) == false
         embeddedPrivilege = try? c.decode(TrackPrivilege.self, forKey: .privilege)
+        platform = (try? c.decode(TrackPlatform.self, forKey: .platform)) ?? .netease
+        platformID = try? c.decode(String.self, forKey: .platformID)
+    }
+
+    init(
+        id: Int,
+        name: String,
+        artists: [ArtistRef],
+        album: AlbumRef,
+        durationMS: Int,
+        alias: [String] = [],
+        transNames: [String] = [],
+        fee: Int = 0,
+        mvID: Int = 0,
+        trackNo: Int = 0,
+        disc: String? = nil,
+        noCopyright: Bool = false,
+        isCloud: Bool = false,
+        embeddedPrivilege: TrackPrivilege? = nil,
+        platform: TrackPlatform = .netease,
+        platformID: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.artists = artists
+        self.album = album
+        self.durationMS = durationMS
+        self.alias = alias
+        self.transNames = transNames
+        self.fee = fee
+        self.mvID = mvID
+        self.trackNo = trackNo
+        self.disc = disc
+        self.noCopyright = noCopyright
+        self.isCloud = isCloud
+        self.embeddedPrivilege = embeddedPrivilege
+        self.platform = platform
+        self.platformID = platformID
+    }
+
+    /// Stable app-local id for a non-NetEase track: an FNV-1a hash of the
+    /// platform id, forced negative so it can never collide with a real
+    /// NetEase id (or with local playlist ids, which count down from -1 in
+    /// a range hashes are vanishingly unlikely to reach).
+    static func foreignID(platform: TrackPlatform, platformID: String) -> Int {
+        var hash: UInt32 = 2_166_136_261
+        for byte in "\(platform.rawValue):\(platformID)".utf8 {
+            hash ^= UInt32(byte)
+            hash &*= 16_777_619
+        }
+        return -(Int(hash % 2_000_000_000) + 1_000_000)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -108,6 +176,8 @@ struct Track: Codable, Hashable, Identifiable {
         if isCloud { try c.encode([String: String](), forKey: .pc) }
         if noCopyright { try c.encode([String: String](), forKey: .noCopyrightRcmd) }
         try c.encodeIfPresent(embeddedPrivilege, forKey: .privilege)
+        if platform != .netease { try c.encode(platform, forKey: .platform) }
+        try c.encodeIfPresent(platformID, forKey: .platformID)
     }
 }
 

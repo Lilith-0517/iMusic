@@ -35,6 +35,8 @@ struct SettingsSheet: View {
                             dismiss()
                             openDestination(.downloaded)
                         }
+                    case .lxSources:
+                        LXSourceSettingsView()
                     case .soundEffects:
                         SoundEffectsPage()
                     }
@@ -47,6 +49,7 @@ struct SettingsSheet: View {
 struct SettingsView: View {
     @EnvironmentObject private var settings: SettingsManager
     @EnvironmentObject private var account: AccountStore
+    @ObservedObject private var lxStore = LXSourceStore.shared
     @Environment(\.openDestination) private var openDestination
     #if os(macOS)
     @AppStorage(SettingsManager.Keys.menuBarPlayer) private var showMenuBarPlayer = false
@@ -55,6 +58,7 @@ struct SettingsView: View {
 
     fileprivate enum SettingsPage: Hashable {
         case storage
+        case lxSources
         #if os(iOS)
         case soundEffects
         #endif
@@ -137,6 +141,19 @@ struct SettingsView: View {
                 } header: {
                     Text("音源")
                 }
+            }
+
+            Section {
+                NavigationLink(value: SettingsPage.lxSources) {
+                    HStack {
+                        Text("LX 自定义音源")
+                        Spacer()
+                        Text("\(lxStore.scripts.count)")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } footer: {
+                Text("导入 LX 格式的音源脚本（.js），为无版权歌曲和其它平台的搜索结果解析播放地址。")
             }
 
             Section("外观") {
@@ -305,6 +322,8 @@ struct SettingsView: View {
                     StorageSpaceView {
                         openDestination(.downloaded)
                     }
+                case .lxSources:
+                    LXSourceSettingsView()
                 case .shortcuts:
                     ShortcutSettingsView()
                 }
@@ -315,6 +334,7 @@ struct SettingsView: View {
                 ToolbarItem(placement: .principal) {
                     switch page {
                     case .storage: Text("存储空间").font(.headline)
+                    case .lxSources: Text("LX 自定义音源").font(.headline)
                     case .shortcuts: Text("快捷键").font(.headline)
                     }
                 }

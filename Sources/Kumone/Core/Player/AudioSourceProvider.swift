@@ -2,12 +2,14 @@ import Foundation
 
 enum AudioSourceID: String, CaseIterable, Hashable {
     case pyncmd
+    case lx
     case kugou
     case kuwo
 
     var displayName: String {
         switch self {
         case .pyncmd: return "pyncmd"
+        case .lx: return String(localized: "LX 自定义音源")
         case .kugou: return String(localized: "酷狗音乐")
         case .kuwo: return String(localized: "酷我音乐")
         }
