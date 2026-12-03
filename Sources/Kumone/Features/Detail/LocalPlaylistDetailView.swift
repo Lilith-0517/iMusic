@@ -109,11 +109,6 @@ struct LocalPlaylistDetailView: View {
                                 Label("重命名", systemImage: "pencil")
                             }
                             Button {
-                                showImport = true
-                            } label: {
-                                Label("导入歌单", systemImage: "square.and.arrow.down")
-                            }
-                            Button {
                                 isSelecting = true
                             } label: {
                                 Label("多选管理", systemImage: "checklist")
@@ -149,9 +144,6 @@ struct LocalPlaylistDetailView: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text("删除后无法恢复")
-        }
-        .sheet(isPresented: $showImport) {
-            PlaylistImportView(playlistID: playlistID)
         }
         .sheet(isPresented: $showEdit) {
             LocalPlaylistEditView(playlistID: playlistID, onDeleted: { dismiss() })
