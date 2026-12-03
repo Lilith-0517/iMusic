@@ -68,7 +68,7 @@ enum LXSourceStorage {
             let data = try JSONEncoder().encode(scripts)
             try data.write(to: fileURL, options: .atomic)
         } catch {
-            Logger(subsystem: "sb.moe.kumone", category: "lx-source")
+            Logger(subsystem: "sb.moe.imusic", category: "lx-source")
                 .error("Failed to persist LX sources: \(error.localizedDescription, privacy: .public)")
         }
     }

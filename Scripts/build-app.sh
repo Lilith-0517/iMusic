@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Kumone with SwiftPM and wraps the product into a .app bundle.
+# Builds iMusic with SwiftPM and wraps the product into a .app bundle.
 # Usage: Scripts/build-app.sh [debug|release]
 # Set SIGN_IDENTITY when building for Developer ID distribution. The archived
 # framework keeps that identity; signing only the outer app cannot change it.

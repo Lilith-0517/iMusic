@@ -2,7 +2,7 @@
 # Fetch and convert the BS-RoFormer four-stem checkpoint StemKit's 4-lane
 # separator wants (drums / bass / other / vocals).
 #
-# Kumone ships a manifest, never weights: the binary carries an upstream URL and
+# iMusic ships a manifest, never weights: the binary carries an upstream URL and
 # a hardcoded SHA-256, and the file is pulled from its original host on first
 # use (see Sources/StemKit/Weights/ModelStore.swift). The vocals checkpoint is
 # safetensors and `ModelStore` fetches it by itself. This one is not — upstream
@@ -14,15 +14,15 @@
 #
 #   Scripts/fetch-4stem-checkpoint.sh [models-dir]
 #
-# Default models-dir: ~/Library/Application Support/Kumone/Models
+# Default models-dir: ~/Library/Application Support/iMusic/Models
 #
 # Licence: the checkpoint is MIT, from
-# ZFTurbo/Music-Source-Separation-Training. Kumone itself is LGPL-3.0-only and
+# ZFTurbo/Music-Source-Separation-Training. iMusic itself is LGPL-3.0-only and
 # the weights are not part of it — they are downloaded, not distributed.
 
 set -euo pipefail
 
-MODELS_DIR="${1:-$HOME/Library/Application Support/Kumone/Models}"
+MODELS_DIR="${1:-$HOME/Library/Application Support/iMusic/Models}"
 TARGET="$MODELS_DIR/bs_roformer_4stem.safetensors"
 
 UPSTREAM_URL="https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.12/model_bs_roformer_ep_17_sdr_9.6568.ckpt"

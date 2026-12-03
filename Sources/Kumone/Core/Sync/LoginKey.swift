@@ -51,9 +51,9 @@ struct LoginKey {
     init(id: UUID, secret: SymmetricKey) {
         self.id = id
         self.secret = secret
-        sealing = HKDF<SHA256>.deriveKey(inputKeyMaterial: secret, info: Data("kumone.login.seal".utf8),
+        sealing = HKDF<SHA256>.deriveKey(inputKeyMaterial: secret, info: Data("imusic.login.seal".utf8),
                                          outputByteCount: 32)
-        let verifying = HKDF<SHA256>.deriveKey(inputKeyMaterial: secret, info: Data("kumone.login.verify".utf8),
+        let verifying = HKDF<SHA256>.deriveKey(inputKeyMaterial: secret, info: Data("imusic.login.verify".utf8),
                                                outputByteCount: 32)
         verifier = Data(HMAC<SHA256>.authenticationCode(for: Data(id.uuidString.utf8), using: verifying))
     }
@@ -96,7 +96,7 @@ struct LoginKey {
     }
 
     private static func context(accountID: Int, keyID: UUID) -> Data {
-        Data("kumone.login|\(accountID)|\(keyID.uuidString)".utf8)
+        Data("imusic.login|\(accountID)|\(keyID.uuidString)".utf8)
     }
 }
 
@@ -107,7 +107,7 @@ struct LoginKeyStore {
     let save: (SymmetricKey, UUID) throws -> Void
 
     static var keychain: Self {
-        let service = "sb.moe.kumone.sync-login-key"
+        let service = "sb.moe.imusic.sync-login-key"
         return Self(
             load: { id in
                 let query: [String: Any] = [

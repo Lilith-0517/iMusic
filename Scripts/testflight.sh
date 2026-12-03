@@ -73,7 +73,7 @@ else
   Scripts/configure-ios.sh
 fi
 
-echo "==> Archiving Kumone iOS $VERSION ($BUILD), TestFlight configuration, team $TEAM_ID, CarPlay $([ "$CARPLAY" -eq 1 ] && echo on || echo off)"
+echo "==> Archiving iMusic iOS $VERSION ($BUILD), TestFlight configuration, team $TEAM_ID, CarPlay $([ "$CARPLAY" -eq 1 ] && echo on || echo off)"
 xcodebuild archive \
   -workspace ios/KumoneIOS.xcworkspace -scheme KumoneIOS \
   -configuration TestFlight -destination 'generic/platform=iOS' \
@@ -108,7 +108,7 @@ xcodebuild -exportArchive \
   | tail -20
 
 if [ "$UPLOAD" -eq 1 ]; then
-  echo "✅ Uploaded Kumone iOS $VERSION ($BUILD) to App Store Connect; it appears in TestFlight after processing."
+  echo "✅ Uploaded iMusic iOS $VERSION ($BUILD) to App Store Connect; it appears in TestFlight after processing."
 else
   echo "✅ Archive: $ARCHIVE"
   echo "✅ IPA:     $EXPORT/KumoneIOS.ipa  (upload with Transporter, or rerun with --upload)"

@@ -35,7 +35,7 @@ final class MusicClient: @unchecked Sendable {
         return MusicClient()
     }()
 
-    private static let log = Logger(subsystem: "sb.moe.kumone", category: "api")
+    private static let log = Logger(subsystem: "sb.moe.imusic", category: "api")
     private static let webUserAgent =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
 
@@ -73,7 +73,7 @@ final class MusicClient: @unchecked Sendable {
     // Serialize mutations and disk snapshots without blocking cookie readers.
     private let cookieWriteLock = NSLock()
     private var cookies: [String: String] = [:]
-    private static let bindingKey = "__kumone_session_binding"
+    private static let bindingKey = "__imusic_session_binding"
     private var sessionBinding: String?
     private var authEpoch: UInt64 = 0
     private let cookieFileURL: URL?

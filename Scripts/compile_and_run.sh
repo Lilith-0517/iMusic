@@ -24,9 +24,9 @@ open "$APP_BUNDLE"
 for _ in $(seq 1 20); do
   sleep 0.2
   if pgrep -x Kumone >/dev/null 2>&1; then
-    echo "Kumone is running."
+    echo "iMusic is running."
     exit 0
   fi
 done
-echo "ERROR: Kumone did not stay running — check Console.app for crash logs." >&2
+echo "ERROR: iMusic did not stay running — check Console.app for crash logs." >&2
 exit 1

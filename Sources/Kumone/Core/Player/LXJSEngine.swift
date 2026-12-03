@@ -24,8 +24,8 @@ final class LXJSEngine {
     let scriptID: UUID
     private(set) var registeredSources: [String: LXRegisteredSource] = [:]
 
-    private let log = Logger(subsystem: "sb.moe.kumone", category: "lx-engine")
-    private let queue = DispatchQueue(label: "sb.moe.kumone.lx-engine")
+    private let log = Logger(subsystem: "sb.moe.imusic", category: "lx-engine")
+    private let queue = DispatchQueue(label: "sb.moe.imusic.lx-engine")
     private let errorLock = NSLock()
     private var storedError: String?
     /// The first failure this engine hit (script exception, rejected
@@ -549,7 +549,7 @@ final class LXJSEngine {
 final class LXEngineManager {
     static let shared = LXEngineManager()
 
-    private let log = Logger(subsystem: "sb.moe.kumone", category: "lx-engine")
+    private let log = Logger(subsystem: "sb.moe.imusic", category: "lx-engine")
     private var engines: [LXJSEngine] = []
     private var builtGeneration: Int?
     private let buildLock = NSLock()

@@ -24,7 +24,7 @@
 
 ### 最大风险（按严重度）
 
-1. **权重许可证**（红线级）。Kumone 是 LGPL-3.0-only，LGPL 授予下游包括商业在内的一切使用权；而**几乎所有主流分离模型的权重都是 CC BY-NC-SA 或许可不明**。htdemucs 代码是 MIT，但权重是否 MIT **有实质争议**（§2.1）。这一条不解决，整个方向不成立。
+1. **权重许可证**（红线级）。iMusic 是 LGPL-3.0-only，LGPL 授予下游包括商业在内的一切使用权；而**几乎所有主流分离模型的权重都是 CC BY-NC-SA 或许可不明**。htdemucs 代码是 MIT，但权重是否 MIT **有实质争议**（§2.1）。这一条不解决，整个方向不成立。
 2. **Core ML 缺 iSTFT**。`coremltools` 至今没有 `complex_istft`，feature request 自 2023-10 开着未合并（§3.1）。绕法明确（把 STFT/iSTFT 挪到 vDSP），但意味着模型不能整个丢给 coremltools，需要改写 PyTorch 前向再转，是本方向工作量最大的一块。
 3. **分离质量决定手法上限**。SDR 8–11 dB 的分离残留在**独奏暴露**（acapella 飘在新伴奏上）时会被听出来。必须在投入工程前先用离线原型做人耳 A/B，确认"值不值得"。
 
@@ -61,12 +61,12 @@
 
 ### 2.1 许可证：本项目的红线
 
-Kumone 是 **LGPL-3.0-only**（`LICENSE`，随附 GPL-3.0 文本）。这带来一个和商业 App 不同的约束：
+iMusic 是 **LGPL-3.0-only**（`LICENSE`，随附 GPL-3.0 文本）。这带来一个和商业 App 不同的约束：
 
 > **LGPL 要求向下游授予包括商业用途在内的全部权利。CC BY-NC-SA 的"禁止商业使用"与之直接冲突。**
-> 因此 **NC 权重不能内置进 Kumone 的分发包**——不是"风险较高"，是不兼容。
+> 因此 **NC 权重不能内置进 iMusic 的分发包**——不是"风险较高"，是不兼容。
 
-这条同样堵死了一些常见的绕法："权重是数据不是代码，所以不受 LGPL 约束"——但只要我们在 Release 里分发它、且核心功能依赖它，分发的整体就带上了 NC 限制。**唯一干净的绕法是让 App 在首次启用时从上游原始地址下载，Kumone 自身不分发任何权重**（§6）。
+这条同样堵死了一些常见的绕法："权重是数据不是代码，所以不受 LGPL 约束"——但只要我们在 Release 里分发它、且核心功能依赖它，分发的整体就带上了 NC 限制。**唯一干净的绕法是让 App 在首次启用时从上游原始地址下载，iMusic 自身不分发任何权重**（§6）。
 
 ### 2.2 各模型许可证核实结果
 
@@ -88,7 +88,7 @@ Kumone 是 **LGPL-3.0-only**（`LICENSE`，随附 GPL-3.0 文本）。这带来�
 
 - 不去赌这个灰区的解释；
 - 选择**上游明确写了 MIT 的权重**；
-- 采用 §6 的"不分发、只下载"策略，把这个不确定性留在上游而非 Kumone 的 Release 里。
+- 采用 §6 的"不分发、只下载"策略，把这个不确定性留在上游而非 iMusic 的 Release 里。
 
 ### 2.4 质量与体积对照
 
@@ -131,7 +131,7 @@ SDR 数据来自 [ZFTurbo MSST 的 pretrained_models 文档](https://github.com/
 | 自写 MIL iSTFT | 手写 MIL op | 工作量大、脆弱 |
 | **STFT/iSTFT 放 Swift 侧** | 模型只吃 spectrogram、只出 mask；正逆变换用 Accelerate/vDSP | **推荐**。[有实战记录](https://web.navan.dev/posts/2025-10-26-vocal-separation-and-rvc-onnx-coreml.html)（MDX-Net → Core ML）采用此法 |
 
-**为什么这条对 Kumone 特别合适**：`TrackAnalyzer` 已经有一套成熟的 vDSP STFT（窗 1024 / hop 256，spec §4.1）。做分离只需要换参数（RoFormer 系典型 `n_fft=2048`，htdemucs `n_fft=4096 / hop=1024`）并补一个 overlap-add 的 iSTFT。**这是本项目相对通用 App 的第二个结构优势。**
+**为什么这条对 iMusic 特别合适**：`TrackAnalyzer` 已经有一套成熟的 vDSP STFT（窗 1024 / hop 256，spec §4.1）。做分离只需要换参数（RoFormer 系典型 `n_fft=2048`，htdemucs `n_fft=4096 / hop=1024`）并补一个 overlap-add 的 iSTFT。**这是本项目相对通用 App 的第二个结构优势。**
 
 ### 3.3 其他已知的转换坑
 
@@ -176,7 +176,7 @@ SDR 数据来自 [ZFTurbo MSST 的 pretrained_models 文档](https://github.com/
 - **优点**：绕开所有 Core ML 转换坑（复数、iSTFT、MHA trace 全部不是问题）；权重直接吃 safetensors；性能最好（§4.1）。
 - **致命缺点**：
   1. **没有现成的 Swift 分离实现**（`demucs-mlx-swift` 404）。要把 htdemucs 或 RoFormer 的前向逐层用 MLX Swift 重写，**数周量级**。
-  2. `Package.swift` 实测 `platforms: [.macOS("14.0"), .iOS(.v17), ...]` —— **Kumone 支持 iOS 16，MLX Swift 直接排除 iOS 16**。（AutoMix 本身目前 macOS 先行，影响可控，但会永久限制 iOS 下限。）
+  2. `Package.swift` 实测 `platforms: [.macOS("14.0"), .iOS(.v17), ...]` —— **iMusic 支持 iOS 16，MLX Swift 直接排除 iOS 16**。（AutoMix 本身目前 macOS 先行，影响可控，但会永久限制 iOS 下限。）
   3. 引入一个包含大量 C++/Metal 源码的重量级 SPM 依赖，与 spec 的"零新依赖"决策冲突。
 
 **保留位置**：如果 Core ML 转换在 M2 阶段卡死（iSTFT/MHA 改写不收敛），MLX Swift 是明确的 plan B。
@@ -249,7 +249,7 @@ M1/M2/M3 上没有找到直接数据。**推测**基础款 M1 约为 M4 Max 的 
 - 对比：Moises 主 App 是**云端**，Moises Live（端上实时）**仅桌面**；LALAL.AI 的本地 Lyra 模型也只在桌面 App / VST 里。
 - Logic Pro 11 的 Stem Splitter **仅 Apple Silicon Mac**，Intel Mac 与 Rosetta 下均不可用（[Apple 支持文档](https://support.apple.com/en-sg/guide/logicpro/lgcp61bae908/mac)）。
 
-**Kumone 的判断**：30 s 离线分离在 iPhone 上理论可行（内存不是瓶颈，时间预算充裕），但与 spec 的 iOS 策略一致——**本方向 macOS 先行，iOS 留到 stem 手法在 macOS 上验证成熟之后**。且若选 MLX Swift 路线，iOS 16 直接出局（§3.6）。
+**iMusic 的判断**：30 s 离线分离在 iPhone 上理论可行（内存不是瓶颈，时间预算充裕），但与 spec 的 iOS 策略一致——**本方向 macOS 先行，iOS 留到 stem 手法在 macOS 上验证成熟之后**。且若选 MLX Swift 路线，iOS 16 直接出局（§3.6）。
 
 ---
 
@@ -316,7 +316,7 @@ deckB.（同上 4 条）──────────────────�
 4. **降级链复杂**。分离失败要在"已经切成 4 轨模式"之后回退，涉及运行中状态回滚。
 5. **实时线程压力**。4 轨 × 2 deck 的 timePitch 都在渲染线程上跑。
 
-**结论：方案 B 是 A 的超集，但它的收益（实时可调）目前对 Kumone 没有用户价值**——AutoMix 是自动的，用户不操作推子。**推荐先做 A，把方案 B 的能力留给未来的"手动 stem 推子"功能，那时它才有独立的产品理由。**
+**结论：方案 B 是 A 的超集，但它的收益（实时可调）目前对 iMusic 没有用户价值**——AutoMix 是自动的，用户不操作推子。**推荐先做 A，把方案 B 的能力留给未来的"手动 stem 推子"功能，那时它才有独立的产品理由。**
 
 ### 5.3 与现有契约的衔接
 
@@ -392,19 +392,19 @@ static func plan(outgoing: TrackAnalysis?,
 | **LALAL.AI** | 桌面 App / VST 有本地 Lyra 模型，Pro 订阅解锁；移动端云端为主。 |
 | **Serato / VirtualDJ** | 桌面直装，模型随 App 分发。 |
 
-### 6.3 Apple 平台的分发机制（供参考，Kumone 大部分用不上）
+### 6.3 Apple 平台的分发机制（供参考，iMusic 大部分用不上）
 
 - iOS App bundle 上限：iOS 18+ 为 **4 GB**（thinned）；蜂窝下载限制约 200 MB（数据来自 2017–2019 报道，**Apple 近年未公开更新，需自行确认**）。
 - **On-Demand Resources 已在 iOS 27 弃用**，Apple 推荐迁移到 **[Background Assets](https://developer.apple.com/documentation/BackgroundAssets)**（[官方 ODR 限制页明确说明](https://developer.apple.com/help/app-store-connect/reference/app-uploads/on-demand-resources-size-limits)）。**新项目不要用 ODR。**
 - **macOS 不支持 ODR**。
 
-**但 Kumone 不在 App Store**（README：macOS 走 Developer ID + 公证 + Sparkle；iOS 走侧载 IPA）。所以上述限制**全部不适用**，我们可以自由选择。
+**但 iMusic 不在 App Store**（README：macOS 走 Developer ID + 公证 + Sparkle；iOS 走侧载 IPA）。所以上述限制**全部不适用**，我们可以自由选择。
 
-### 6.4 推荐：首次启用时下载，Kumone 不内置也不托管权重
+### 6.4 推荐：首次启用时下载，iMusic 不内置也不托管权重
 
 理由有三层，**第一层是决定性的**：
 
-1. **许可证隔离**（§2.1）。Kumone 的 Release 里不出现任何模型权重，就不会把 NC/许可不明的权重带进 LGPL 的分发范围。App 从**上游原始地址**（HF / 上游仓库的 Releases）拉取，责任留在上游。
+1. **许可证隔离**（§2.1）。iMusic 的 Release 里不出现任何模型权重，就不会把 NC/许可不明的权重带进 LGPL 的分发范围。App 从**上游原始地址**（HF / 上游仓库的 Releases）拉取，责任留在上游。
 2. **分发体积**。macOS 用 Sparkle，[delta updates](https://sparkle-project.org/documentation/delta-updates/) 确实不会重传未变文件，内置 200 MB 模型对增量更新影响可控；但 **iOS 是手工侧载 IPA**，200 MB 直接体现在每次侧载的等待时间上，体验很差。
 3. **产品定位**。Stem 是 AutoMix 的可选进阶档，不是所有用户都开。让不开的人零成本，是对的默认。
 
@@ -417,7 +417,7 @@ static func plan(outgoing: TrackAnalysis?,
 | Manifest | App 内置 `{模型名 → 版本 → URL → sha256 → 体积}`，随 App 更新而更新 |
 | 下载 | `URLSession` background configuration，支持断点续传 |
 | 预热 | 下载完成后**立刻后台实例化 `MLModel`** 触发首次编译并缓存，不要留到用户第一次过渡那一刻 |
-| 存放 | `~/Library/Application Support/Kumone/Models/`（**不是** Caches——不能被系统随手清掉） |
+| 存放 | `~/Library/Application Support/iMusic/Models/`（**不是** Caches——不能被系统随手清掉） |
 | 失败 | 明确 UI + 重试；无模型时 AutoMix 静默走现有手法，绝不崩溃或卡住 |
 | 设置项 | `stemSeparationEnabled: Bool`（默认 **关**），设置页显示模型状态/体积/一键删除 |
 
@@ -431,7 +431,7 @@ static func plan(outgoing: TrackAnalysis?,
 > 分离模型解决的是"重建干净的 vocal 波形"；vocal ducking 只需要一条 0–1 的时间曲线。
 > **只有真要在转场中"抽掉"或"独奏"人声（acapella / instrumental outro），分离才值得。**
 
-### 7.2 Kumone 已经有了
+### 7.2 iMusic 已经有了
 
 `TrackAnalyzer.vocalActivity`（`TrackAnalyzer.swift:843`）已实现且已在 `TrackAnalysis` 里持久化：200 Hz–4 kHz 带能量占比 + 带内谱平坦度 + 2–8 Hz 调制（音节/颤音率）三路融合，响度门控 + 3 s 中值平滑。
 
@@ -493,7 +493,7 @@ static func plan(outgoing: TrackAnalysis?,
 | **`AVAudioEngine` offline 渲染速度未知** | 🟡 中 | S3 第一天就实测。若不及预期，改为纯 vDSP 手写混音（代价：手法逻辑不能两处共用）。 |
 | **首次编译/加载开销主导 30 s 任务** | 🟢 低 | AutoMix 开启时常驻 `MLModel`；下载完成后立刻后台预热。 |
 | **模型下载失败** | 🟢 低 | 降级链保证无模型 = 今天的行为。设置页显式状态，不做隐式重试风暴。 |
-| **专利风险** | 🟡 中 | 检索到相关专利（如 US 12106011 "Method and device for audio crossfades using decomposed signals"、US 12531042），描述了"分离人声 + 交叉推子避免人声撞车"。Kumone 是非商业开源项目，风险较低，但**若做 stem-level 交叉推子，建议做一次 FTO 检索**。 |
+| **专利风险** | 🟡 中 | 检索到相关专利（如 US 12106011 "Method and device for audio crossfades using decomposed signals"、US 12531042），描述了"分离人声 + 交叉推子避免人声撞车"。iMusic 是非商业开源项目，风险较低，但**若做 stem-level 交叉推子，建议做一次 FTO 检索**。 |
 | **LGPL 与新依赖** | 🟢 低 | 推荐路线（Core ML + vDSP + 下载式权重）**零新 SPM 依赖**，与 spec 的既有决策一致。MLX Swift plan B 是 MIT，与 LGPL 兼容，但破坏"零依赖"原则。 |
 
 ---

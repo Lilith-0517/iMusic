@@ -174,7 +174,7 @@ final class ShortcutManager: ObservableObject {
     
     private let userDefaults: UserDefaults
     private let hotKeys: any GlobalShortcutRegistry
-    private let logger = Logger(subsystem: "Kumone", category: "Shortcuts")
+    private let logger = Logger(subsystem: "iMusic", category: "Shortcuts")
     static let bindingsKey = "settings.shortcuts"
     private let appPrefix = "settings.shortcut."
     private let globalPrefix = "settings.globalShortcut."

@@ -3,7 +3,7 @@
 > 状态：草案 v1（2026-08-27）
 > 分支：`worktree-automix`
 
-Kumone 的 AutoMix：队列自动衔接时，在乐句边界做节拍对齐的无缝过渡——BPM 相近时变速对拍混音，不适合时自动退化为普通交叉淡出，再不行则无缝硬切（gapless）。对标 Apple Music AutoMix 的完整形态。
+iMusic 的 AutoMix：队列自动衔接时，在乐句边界做节拍对齐的无缝过渡——BPM 相近时变速对拍混音，不适合时自动退化为普通交叉淡出，再不行则无缝硬切（gapless）。对标 Apple Music AutoMix 的完整形态。
 
 ## 已对齐的决策
 
@@ -68,7 +68,7 @@ final class PlaybackEngine {          // 内部专用串行队列，非 MainActo
 
 ### AudioCache
 
-- 目录：`~/Library/Caches/Kumone/Audio/`（可被系统清理，符合"缓存"语义）。
+- 目录：`~/Library/Caches/iMusic/Audio/`（可被系统清理，符合"缓存"语义）。
 - Key：`trackID + servedLevel + 音源标识（官方源 / unblock:源名）`。**不缓存 URL**（官方直链有时效），每次未命中都重新 resolve 后立刻下载。
 - 写入：`.part` 临时文件 → 完成后原子 rename；同 key 并发请求合并为一次下载。
 - LRU：按 mtime 淘汰，上限默认 2 GB，设置页可调（512 MB / 2 GB / 8 GB / 不限）。
@@ -79,7 +79,7 @@ final class PlaybackEngine {          // 内部专用串行队列，非 MainActo
 
 分析结果只有 ~17 KB，却要靠一次完整下载 + 一次分析器 pass 才能算出来；放在音频缓存里，清缓存或 LRU 淘汰会把贵的那一半一起丢掉。所以它独立成 `Core/Storage/AnalysisStore.swift`：
 
-- 目录：`~/Library/Application Support/Kumone/Analysis/`（**不是** Caches，不随缓存清理消失）。
+- 目录：`~/Library/Application Support/iMusic/Analysis/`（**不是** Caches，不随缓存清理消失）。
 - 文件：`<trackID>.json`，一曲一份，内容为 `{ analysis, level, source }`——只按 trackID 索引，**不含音质等级**。
 - 读：`loadAnalysis(forTrackID:)` / `analyses(forTrackIDs:)`，命中任何等级算出的结果（`standard` 的分析足够排序与规划用）；`version != TrackAnalysis.currentVersion` 视为未命中。
 - 写：`storeAnalysis(_:forTrackID:level:source:)` 按音质优先级——高等级覆盖低等级，低等级永不覆盖高等级，同级覆盖（重算生效）。等级阶梯：`standard < higher < exhigh < lossless < hires`，未知等级排最前。
@@ -199,7 +199,7 @@ struct BeatMatchedPlan {
 | `bs_roformer_4stem.safetensors` | 264 MB | 四轨（人声 / 鼓 / 贝斯 / 其他），可选；缺失时四轨手法退化为两轨 |
 
 - 设置页 `StemModelsSettingsSection`（AutoMix 分组，增强过渡开关下方）调用 `StemModelDownloader.shared`：
-  下载到临时文件 → 校验 SHA-256 → 原子移动到 `~/Library/Application Support/Kumone/Models/`。
+  下载到临时文件 → 校验 SHA-256 → 原子移动到 `~/Library/Application Support/iMusic/Models/`。
   校验不过的文件一律删除并回到"未下载"，不会被使用。
 - 摘要与字节数硬编码在两处（StemKit `ModelDescriptor`、KumoneCore `StemModelSpec`），
   由 `StemModelDownloaderTests.manifestMatchesStemKitsDescriptors` 保证不漂移。

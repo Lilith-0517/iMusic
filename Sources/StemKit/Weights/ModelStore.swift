@@ -24,7 +24,7 @@ public enum ModelStoreError: Error, CustomStringConvertible, Sendable {
         case .conversionRequired(let fileName, let recipe, let upstream):
             return """
                 \(fileName) is not in the models directory, and it is not something
-                Kumone can fetch for you: upstream ships a PyTorch checkpoint, and
+                iMusic can fetch for you: upstream ships a PyTorch checkpoint, and
                 converting one needs torch. Run
 
                     \(recipe)
@@ -50,9 +50,9 @@ public enum ModelStoreError: Error, CustomStringConvertible, Sendable {
 
 /// Describes one downloadable checkpoint: where it comes from and what it must hash to.
 ///
-/// Kumone never redistributes weights. The binary carries only this manifest — an
+/// iMusic never redistributes weights. The binary carries only this manifest — an
 /// upstream URL plus a hardcoded digest — and pulls the file from the original host on
-/// first use, so no third-party weights enter Kumone's own LGPL-3.0-only distribution.
+/// first use, so no third-party weights enter iMusic's own LGPL-3.0-only distribution.
 public struct ModelDescriptor: Sendable {
 
     /// **How the bytes on disk come to be there.**
@@ -107,7 +107,7 @@ public struct ModelDescriptor: Sendable {
         self.acquisition = acquisition
     }
 
-    /// **Where Kumone itself fetches this file from.**
+    /// **Where iMusic itself fetches this file from.**
     ///
     /// ``url`` is the provenance record — the original host, or the checkpoint a
     /// conversion started from — and it stays that, unchanged, for the scripts
@@ -174,7 +174,7 @@ public struct ModelDescriptor: Sendable {
 /// Resolves model files on disk, downloading them from upstream on first use.
 public struct ModelStore: Sendable {
 
-    /// Default location: `~/Library/Application Support/Kumone/Models/`.
+    /// Default location: `~/Library/Application Support/iMusic/Models/`.
     ///
     /// Application Support rather than Caches — the system must not be free to evict a
     /// 64 MB download the user explicitly opted into.
@@ -257,7 +257,7 @@ public struct ModelStore: Sendable {
             : Double(descriptor.byteCount)
 
         let temporary = FileManager.default.temporaryDirectory
-            .appendingPathComponent("kumone-model-\(UUID().uuidString)")
+            .appendingPathComponent("imusic-model-\(UUID().uuidString)")
         FileManager.default.createFile(atPath: temporary.path, contents: nil)
         let handle = try FileHandle(forWritingTo: temporary)
         defer { try? handle.close() }

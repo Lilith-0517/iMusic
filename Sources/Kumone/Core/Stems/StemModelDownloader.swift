@@ -60,7 +60,7 @@ struct StemModelSpec: Identifiable, Sendable, Equatable {
 
     static let all: [StemModelSpec] = [.vocals, .fourStem]
 
-    /// `~/Library/Application Support/Kumone/Models/` — the directory
+    /// `~/Library/Application Support/iMusic/Models/` — the directory
     /// `ModelStore` reads. Application Support, not Caches: the system must not
     /// be free to evict a download the user explicitly asked for.
     static var modelsDirectory: URL { KumoneDirectories.applicationSupport("Models") }
@@ -453,7 +453,7 @@ enum StemModelFetcher {
                 return
             }
             let temporary = FileManager.default.temporaryDirectory
-                .appendingPathComponent("kumone-model-\(UUID().uuidString)")
+                .appendingPathComponent("imusic-model-\(UUID().uuidString)")
             do {
                 try FileManager.default.moveItem(at: location, to: temporary)
                 resume(with: .success(temporary))

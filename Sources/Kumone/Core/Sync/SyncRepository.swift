@@ -13,7 +13,7 @@ actor SyncRepository {
     private var connectionID: UUID?
     private var conflicts: [String: [NSFileVersion]] = [:]
     private var presenter: SyncDirectoryPresenter?
-    private let log = Logger(subsystem: "sb.moe.kumone", category: "sync-repository")
+    private let log = Logger(subsystem: "sb.moe.imusic", category: "sync-repository")
     private struct FileStamp: Equatable {
         let identity: any NSObjectProtocol
         let generation: any NSObjectProtocol
@@ -47,8 +47,8 @@ actor SyncRepository {
             let containsRepository = FileManager.default.fileExists(
                 atPath: selectedURL.appendingPathComponent("repository.json").path
             )
-            let root = containsRepository || selectedURL.lastPathComponent == "Kumone"
-                ? selectedURL : selectedURL.appendingPathComponent("Kumone", isDirectory: true)
+            let root = containsRepository || selectedURL.lastPathComponent == "iMusic"
+                ? selectedURL : selectedURL.appendingPathComponent("iMusic", isDirectory: true)
             try coordinate(root, writing: true) { url in
                 try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
             }
@@ -111,7 +111,7 @@ actor SyncRepository {
         disconnect()
         guard let container = FileManager.default.url(forUbiquityContainerIdentifier: nil) else { return false }
         let root = container.appendingPathComponent("Documents", isDirectory: true)
-            .appendingPathComponent("Kumone", isDirectory: true)
+            .appendingPathComponent("iMusic", isDirectory: true)
         try coordinate(root, writing: true) { url in
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         }
@@ -331,11 +331,11 @@ actor SyncRepository {
             if FileManager.default.fileExists(atPath: url.path) {
                 do {
                     let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: url))
-                    guard manifest.application == "Kumone" else { throw SyncError.invalidRecord }
+                    guard manifest.application == "iMusic" else { throw SyncError.invalidRecord }
                     guard manifest.schemaVersion == 1 else { throw SyncError.newerVersion }
                 } catch is DecodingError { throw SyncError.invalidRecord }
             } else {
-                let manifest = Manifest(application: "Kumone", schemaVersion: 1)
+                let manifest = Manifest(application: "iMusic", schemaVersion: 1)
                 try JSONEncoder().encode(manifest).write(to: url, options: .atomic)
             }
         }

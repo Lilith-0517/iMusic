@@ -54,7 +54,7 @@ struct SyncRecord<Payload: Codable>: Codable, Identifiable {
 ### Shared folder
 
 ```text
-Kumone/
+iMusic/
 ├── repository.json                                     # Repository metadata
 ├── login-key.json                                      # Login key description (key ID, salt, rounds, verifier; never the key)
 └── Devices/
@@ -80,7 +80,7 @@ Local playback restore
 └── player-state.json
 
 Sync folder (iCloud Drive / user-authorized folder)
-└── Kumone/
+└── iMusic/
     └── ...
 ```
 
@@ -242,4 +242,4 @@ Sync folder (iCloud Drive / user-authorized folder)
 
 > [!TIP]
 > **Local debugging cleanup**
-> If you changed the data format or tested with damaged files during development, turn sync off and delete the `Kumone/` folder inside the sync folder. This device's playback restore data (`player-state.json`) lives in the sandbox and is not lost.
+> If you changed the data format or tested with damaged files during development, turn sync off and delete the `iMusic/` folder inside the sync folder. This device's playback restore data (`player-state.json`) lives in the sandbox and is not lost.

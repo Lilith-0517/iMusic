@@ -3,12 +3,12 @@ import Foundation
 enum KumonePaths {
     static var applicationSupport: URL {
         #if DEBUG
-        if let path = Bundle.main.object(forInfoDictionaryKey: "KumoneTestingDirectory") as? String {
+        if let path = Bundle.main.object(forInfoDictionaryKey: "iMusicTestingDirectory") as? String {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
         #endif
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Kumone", isDirectory: true)
+            .appendingPathComponent("iMusic", isDirectory: true)
     }
 
     static var imageCache: URL {
@@ -16,13 +16,13 @@ enum KumonePaths {
         if isOfflineUITest { return applicationSupport.appendingPathComponent("images", isDirectory: true) }
         #endif
         return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("sb.moe.kumone/images", isDirectory: true)
+            .appendingPathComponent("sb.moe.imusic/images", isDirectory: true)
     }
 
     static var isOfflineUITest: Bool {
         #if DEBUG
-        return Bundle.main.object(forInfoDictionaryKey: "KumoneTestingDirectory") is String
-            && Bundle.main.object(forInfoDictionaryKey: "KumoneOfflineUITest") as? Bool == true
+        return Bundle.main.object(forInfoDictionaryKey: "iMusicTestingDirectory") is String
+            && Bundle.main.object(forInfoDictionaryKey: "iMusicOfflineUITest") as? Bool == true
         #else
         return false
         #endif
@@ -30,7 +30,7 @@ enum KumonePaths {
 
     static var networkCache: URL {
         if isOfflineUITest { return applicationSupport.appendingPathComponent("network-cache") }
-        let identifier = Bundle.main.bundleIdentifier ?? "sb.moe.kumone"
+        let identifier = Bundle.main.bundleIdentifier ?? "sb.moe.imusic"
         return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(identifier, isDirectory: true)
     }

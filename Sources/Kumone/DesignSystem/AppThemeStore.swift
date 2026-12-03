@@ -15,7 +15,7 @@ final class AppThemeStore: ObservableObject {
 
     typealias Components = (red: Double, green: Double, blue: Double)
 
-    /// The original Kumone red, #EC4949 — the default for existing users.
+    /// The original upstream red, #EC4949 — the default for existing users.
     static let defaultComponents: Components = (red: 0.925, green: 0.286, blue: 0.286)
 
     private static let redKey = "theme.accent.red"

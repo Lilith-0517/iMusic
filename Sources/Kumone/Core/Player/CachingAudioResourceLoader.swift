@@ -231,17 +231,17 @@ final class CachingAudioResourceLoader: NSObject {
         self.cache = cache
 
         var components = URLComponents(url: remoteURL, resolvingAgainstBaseURL: false)
-        components?.scheme = "kumone-cache"
+        components?.scheme = "imusic-cache"
         guard let assetURL = components?.url else {
             throw CachingAudioResourceLoaderError.unsupportedFileType(remoteURL)
         }
         self.assetURL = assetURL
 
         let delegateQueue = OperationQueue()
-        delegateQueue.name = "sb.moe.kumone.CachingAudioResourceLoader"
+        delegateQueue.name = "sb.moe.imusic.CachingAudioResourceLoader"
         delegateQueue.maxConcurrentOperationCount = 1
         self.delegateQueue = delegateQueue
-        resourceLoaderQueue = DispatchQueue(label: "sb.moe.kumone.CachingAudioResourceLoader.Asset")
+        resourceLoaderQueue = DispatchQueue(label: "sb.moe.imusic.CachingAudioResourceLoader.Asset")
 
         super.init()
 

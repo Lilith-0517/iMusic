@@ -21,12 +21,12 @@
 	
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.mycompany.KumoneIOS</string>
+		<string>group.sb.moe.imusic</string>
 	</array>
 	
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$(AppIdentifierPrefix)com.mycompany.KumoneIOS</string>
+		<string>$(AppIdentifierPrefix)sb.moe.imusic</string>
 	</array>
     
 	-->

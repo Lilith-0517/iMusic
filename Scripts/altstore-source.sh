@@ -85,16 +85,16 @@ NOTES_JSON="$(
 
 cat <<JSON
 {
-  "name": "Kumone",
+  "name": "iMusic",
   "subtitle": "原生音乐播放器 · A native music player",
-  "description": "Kumone 是一个原生音乐播放器：扫码登录、日推、歌单、歌词、播客与灰色歌曲解锁。\n\nA native music player — no ads, no telemetry, no bundled third-party SDKs.\n\n每次发版附带的是**未签名**的 iOS IPA，安装时请用你自己的 Apple ID 重新签名：AltStore、SideStore、Sideloadly 或 Xcode 均可。",
+  "description": "iMusic 是一个原生音乐播放器：扫码登录、日推、歌单、歌词、播客与灰色歌曲解锁。\n\nA native music player — no ads, no telemetry, no bundled third-party SDKs.\n\n每次发版附带的是**未签名**的 iOS IPA，安装时请用你自己的 Apple ID 重新签名：AltStore、SideStore、Sideloadly 或 Xcode 均可。",
   "iconURL": "$ICON_URL",
   "website": "https://github.com/$REPO",
   "tintColor": "$TINT",
   "featuredApps": ["$BUNDLE_ID"],
   "apps": [
     {
-      "name": "Kumone",
+      "name": "iMusic",
       "bundleIdentifier": "$BUNDLE_ID",
       "developerName": "missuo",
       "subtitle": "原生音乐播放器 · A native music player",

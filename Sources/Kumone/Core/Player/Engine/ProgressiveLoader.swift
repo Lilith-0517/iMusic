@@ -98,7 +98,7 @@ final class ProgressiveLoader: NSObject, @unchecked Sendable {
     /// Where the result closures fire — the engine queue.
     private let callbackQueue: DispatchQueue
     /// Where all network/parse/decode/disk work runs.
-    private let workQueue = DispatchQueue(label: "app.kumone.progressive-loader", qos: .userInitiated)
+    private let workQueue = DispatchQueue(label: "app.imusic.progressive-loader", qos: .userInitiated)
 
     // MARK: - State confined to workQueue
 

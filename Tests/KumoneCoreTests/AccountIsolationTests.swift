@@ -149,7 +149,7 @@ struct AccountIsolationTests {
         let refresh = Task { try await client.eapi("/login/token/refresh") }
         for _ in 0..<200 where DeferredAPIProtocol.state.get("/eapi/login/token/refresh")?.request.url?.path != "/eapi/login/token/refresh" { try await Task.sleep(for: .milliseconds(5)) }
         let renewed = try #require(DeferredAPIProtocol.state.get("/eapi/login/token/refresh"))
-        #expect(renewed.request.value(forHTTPHeaderField: "Cookie")?.contains("__kumone_session_binding") == false)
+        #expect(renewed.request.value(forHTTPHeaderField: "Cookie")?.contains("__imusic_session_binding") == false)
         renewed.finish(token: "synthetic-renewed")
         _ = try await refresh.value
         #expect(client.authenticationFingerprint == binding)
@@ -164,7 +164,7 @@ struct AccountIsolationTests {
         let afterRestart = Task { try await reopened.eapi("/test-only") }
         for _ in 0..<200 where DeferredAPIProtocol.state.get() == nil { try await Task.sleep(for: .milliseconds(5)) }
         let restartedRequest = try #require(DeferredAPIProtocol.state.get())
-        #expect(restartedRequest.request.value(forHTTPHeaderField: "Cookie")?.contains("__kumone_session_binding") == false)
+        #expect(restartedRequest.request.value(forHTTPHeaderField: "Cookie")?.contains("__imusic_session_binding") == false)
         restartedRequest.finish(token: "synthetic-renewed")
         _ = try await afterRestart.value
         reopened.setCookies(["MUSIC_U": "different-login"])

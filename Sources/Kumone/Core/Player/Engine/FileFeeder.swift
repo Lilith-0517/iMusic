@@ -71,7 +71,7 @@ final class FileFeeder: @unchecked Sendable {
     let fileURL: URL
     private let outputFormat: AVAudioFormat
     private let callbackQueue: DispatchQueue
-    private let workQueue = DispatchQueue(label: "app.kumone.file-feeder", qos: .userInitiated)
+    private let workQueue = DispatchQueue(label: "app.imusic.file-feeder", qos: .userInitiated)
 
     // workQueue state
     private var file: AVAudioFile?

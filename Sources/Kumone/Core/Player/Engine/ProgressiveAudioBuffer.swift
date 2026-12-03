@@ -15,7 +15,7 @@ final class ProgressiveAudioBuffer {
 
     init(mirroringTo mirrorURL: URL?) throws {
         let url = mirrorURL ?? FileManager.default.temporaryDirectory
-            .appendingPathComponent("kumone-stream-\(UUID().uuidString)")
+            .appendingPathComponent("imusic-stream-\(UUID().uuidString)")
         guard FileManager.default.createFile(atPath: url.path, contents: nil) else {
             throw CocoaError(.fileWriteUnknown)
         }

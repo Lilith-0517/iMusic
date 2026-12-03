@@ -194,7 +194,7 @@ final class PlayerService: ObservableObject {
     /// The code the service answered with when it gave no URL, named only
     /// when the song itself shows no reason it can't be played.
     private var lastRefusalCode: Int?
-    private static let resolveLog = Logger(subsystem: "sb.moe.kumone", category: "playback")
+    private static let resolveLog = Logger(subsystem: "sb.moe.imusic", category: "playback")
     private var attemptedUnblockSources: Set<AudioSourceID> = []
     private var currentUnblockSourceID: AudioSourceID?
     /// The resolve generation that already spent its one reload after a
@@ -1802,7 +1802,7 @@ final class PlayerService: ObservableObject {
 
     private static var stateFileURL: URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Kumone", isDirectory: true)
+            .appendingPathComponent("iMusic", isDirectory: true)
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
         return support.appendingPathComponent("player-state.json")
     }

@@ -10,11 +10,11 @@ enum DistributionChannel: String, Sendable {
     case testFlight = "testflight"
     case appStore = "appstore"
 
-    /// Read from `KumoneDistribution` in Info.plist, which the build
+    /// Read from `iMusicDistribution` in Info.plist, which the build
     /// configuration writes (`ios/Config/TestFlight.xcconfig`). A build that
     /// says nothing is a sideload build, the default for every contributor.
     static let current = DistributionChannel(
-        infoValue: Bundle.main.object(forInfoDictionaryKey: "KumoneDistribution") as? String)
+        infoValue: Bundle.main.object(forInfoDictionaryKey: "iMusicDistribution") as? String)
 
     init(infoValue: String?) {
         let value = infoValue?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

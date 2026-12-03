@@ -309,7 +309,7 @@ final class PlayerService: ObservableObject {
     /// Why the last playback URL request failed, when it failed in transit
     /// or the service refused it, rather than answering with no URL.
     private var lastResolveFailure: String?
-    private static let resolveLog = Logger(subsystem: "sb.moe.kumone", category: "playback")
+    private static let resolveLog = Logger(subsystem: "sb.moe.imusic", category: "playback")
     private var scrobbled = false
     private var startScrobbled = false
 
@@ -1291,7 +1291,7 @@ final class PlayerService: ObservableObject {
             // Trial fragments never enter the cache; the mirror write goes to
             // a temp file the OS cleans up.
             partURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("kumone-trial-\(track.id).part")
+                .appendingPathComponent("imusic-trial-\(track.id).part")
         } else {
             partURL = EngineAudioCache.shared.partFileURL(for: key)
         }
