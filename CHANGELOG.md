@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.2.0 - 2026-12-04
+
+### Added
+
+- **iOS**: The Library page now lists all local playlists and can create them in place — playlists made from the player's 收藏到歌单 sheet are the same objects, and they now appear in the Library's 本地歌单 section alongside 我喜欢的音乐， with the first track's artwork as the cover and live track counts.
+
+---
+
+### 新增
+
+- **iOS**：我的页面显示全部本地歌单并可直接新建歌单——在播放页「收藏到歌单」里创建的歌单与此处是同一批，现会出现在「我的」的本地歌单分组中，与我喜欢的音乐并列，封面取首个歌曲的封面、数量实时更新。
+
 ## 1.1.3 - 2026-12-04
 
 ### Fixed
