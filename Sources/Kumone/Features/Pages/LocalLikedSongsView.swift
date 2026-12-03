@@ -34,15 +34,11 @@ struct LocalLikedSongsView: View {
     }
 
     var body: some View {
-        TrackListScrollView(trackIDs: visibleTracks.map(\.id)) {
+        TrackListScrollView(trackIDs: visibleTracks.map(\.id), pinnedAccessory: searchAccessory) {
             VStack(alignment: .leading, spacing: 20) {
                 header
                     .padding(.horizontal, Theme.Layout.contentInset)
                     .padding(.top, 16)
-                if !account.localLikedTracks.isEmpty {
-                    searchField
-                        .padding(.horizontal, Theme.Layout.contentInset)
-                }
                 if account.localLikedTracks.isEmpty {
                     EmptyStateView(icon: "heart", title: "还没有喜欢的歌曲",
                                    subtitle: "点歌曲旁的红心即可收藏，不需要登录")
@@ -77,18 +73,12 @@ struct LocalLikedSongsView: View {
                 }
             } else {
                 ToolbarItem(placement: .primaryAction) {
-                    sortMenu
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        showEdit = true
-                    } label: {
-                        Image(systemName: "pencil")
-                    }
-                    .accessibilityLabel("编辑封面")
-                }
-                ToolbarItem(placement: .primaryAction) {
                     Menu {
+                        Button {
+                            showEdit = true
+                        } label: {
+                            Label("编辑封面", systemImage: "pencil")
+                        }
                         Button {
                             showImport = true
                         } label: {
@@ -101,6 +91,7 @@ struct LocalLikedSongsView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis")
+                            .foregroundStyle(.primary)
                     }
                     .accessibilityLabel("更多")
                 }
@@ -145,12 +136,31 @@ struct LocalLikedSongsView: View {
                 Label("手动排序", systemImage: "line.3.horizontal")
             }
         } label: {
-            Image(systemName: "arrow.up.arrow.down")
+            HStack(spacing: 3) {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(account.localLikedEffectiveSort.title)
+                    .font(.system(size: 12.5))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.secondary)
         }
         .accessibilityLabel("排序")
     }
 
     // MARK: Search
+
+    /// The in-list search as a floating glass capsule: the scroll
+    /// scaffold pins it between the header and the track list, where
+    /// it hovers over the rows once they scroll underneath it.
+    private var searchAccessory: AnyView? {
+        guard !account.localLikedTracks.isEmpty else { return nil }
+        return AnyView(
+            searchField
+                .padding(.horizontal, Theme.Layout.contentInset)
+                .padding(.vertical, 8)
+        )
+    }
 
     private var searchField: some View {
         HStack(spacing: 8) {
@@ -174,9 +184,10 @@ struct LocalLikedSongsView: View {
                 .accessibilityLabel("清除搜索")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Color.secondary.opacity(0.12), in: Capsule())
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .compatGlass(in: Capsule())
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
     }
 
     // MARK: Multi-select
@@ -225,9 +236,14 @@ struct LocalLikedSongsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("我喜欢的音乐")
                     .font(.system(size: 20, weight: .bold))
-                Text("\(account.localLikedTracks.count) 首 · 本地收藏")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Text("\(account.localLikedTracks.count) 首 · 本地收藏")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    sortMenu
+                }
                 HStack(spacing: 10) {
                     Button {
                         player.play(tracks: visibleTracks, source: .none)
