@@ -200,12 +200,22 @@ enum LyricsParser {
         merge(response.yromalrc?.lyric ?? response.romalrc?.lyric, into: \.romaji)
 
         // Displayed lyric text carries no punctuation — the clean look
-        // of upstream's plain LRC lines — so strip it here, at the one
-        // funnel every platform's lyrics pass through, before romaji
-        // and furigana are derived from the text. Timed words keep
-        // their timings: punctuation is removed from each word's text
-        // and words that held only punctuation drop out.
-        lines = lines.map(strippedOfPunctuation)
+        // of upstream's plain LRC lines — so space it out here, at the
+        // one funnel every platform's lyrics pass through, before
+        // romaji and furigana are derived from the text. Each mark
+        // becomes a space so the phrase break it marked survives.
+        // Timed words keep their timings: a word that held only
+        // punctuation becomes a gap word. Credit lines (「混音：…」)
+        // are exempt — their text stays exactly as written.
+        var inHeaderBlock = true
+        lines = lines.map { line in
+            let trimmed = line.text.trimmingCharacters(in: .whitespaces)
+            if !trimmed.isEmpty {
+                if isCreditLine(line.text, inHeaderBlock: inHeaderBlock) { return line }
+                inHeaderBlock = false
+            }
+            return spacingOutPunctuation(line)
+        }
 
         // Readings are only meaningful for Japanese lyrics: fill the romaji
         // gaps the service left, annotate the kanji, and drop stray annotations on
@@ -291,22 +301,73 @@ enum LyricsParser {
         }
     }
 
-    /// Punctuation removed from displayed lyric text: CJK marks,
+    /// Punctuation spaced out of displayed lyric text: CJK marks,
     /// quotes and brackets, and the common ASCII marks.
     private static let lyricPunctuation = CharacterSet(charactersIn:
         "，。、；：？！·…—「」『』【】（）《》〈〉“”‘’" + ",.;:?!'\"()[]{}" + "～~・")
 
-    private static func removingPunctuation(from text: String) -> String {
-        var scalars = String.UnicodeScalarView()
-        scalars.append(contentsOf: text.unicodeScalars.filter { !lyricPunctuation.contains($0) })
-        return String(scalars)
+    /// Each punctuation mark becomes a space, so the phrase break
+    /// it marked survives as a gap in the text.
+    private static func replacingPunctuationWithSpace(from text: String) -> String {
+        var result = ""
+        result.reserveCapacity(text.count)
+        for scalar in text.unicodeScalars {
+            if lyricPunctuation.contains(scalar) {
+                result.append(" ")
+            } else {
+                result.unicodeScalars.append(scalar)
+            }
+        }
+        return result
     }
 
-    /// Punctuation removed, whitespace runs collapsed to single
+    /// Runs of spaces squeezed to a single space; a space at either
+    /// end is kept (trimming a whole line happens at the line level).
+    private static func collapsingSpaceRuns(in text: String) -> String {
+        var result = ""
+        result.reserveCapacity(text.count)
+        var lastWasSpace = false
+        for character in text {
+            if character == " " {
+                if lastWasSpace { continue }
+                lastWasSpace = true
+            } else {
+                lastWasSpace = false
+            }
+            result.append(character)
+        }
+        return result
+    }
+
+    /// Staff-credit roles named in the header lines of a song
+    /// (lyrics, arrangement, mixing, the video artist…).
+    private static let creditKeywords = [
+        "作词", "作曲", "编曲", "混音", "制作", "监制", "出品", "和声",
+        "录音", "母带", "视频", "绘图", "题字", "策划", "文案", "海报",
+        "封面", "吉他", "贝斯", "鼓", "笛子", "二胡", "古筝", "琵琶",
+        "弦乐", "合成器", "编写", "Vocal", "OP", "SP",
+    ]
+
+    /// A credit line — “混音：_Cuttlefish” — keeps its text exactly
+    /// as written, colon included: spacing its punctuation out
+    /// would glue the label and the name together. A line counts as
+    /// a credit when the label before its colon is short (≤ 10
+    /// characters) and names a credit role; in the header block —
+    /// before the first real lyric line — any short-label colon
+    /// line counts.
+    private static func isCreditLine(_ text: String, inHeaderBlock: Bool) -> Bool {
+        guard let colon = text.firstIndex(where: { $0 == "：" || $0 == ":" }) else { return false }
+        let label = String(text[..<colon])
+        guard !label.isEmpty, label.count <= 10 else { return false }
+        if creditKeywords.contains(where: { label.contains($0) }) { return true }
+        return inHeaderBlock
+    }
+
+    /// Punctuation spaced out, whitespace runs collapsed to single
     /// spaces and the ends trimmed — for untimed text (a line without
     /// word timings, a translation, a romaji line).
     private static func cleanedLyricText(_ text: String) -> String {
-        removingPunctuation(from: text)
+        replacingPunctuationWithSpace(from: text)
             .components(separatedBy: .whitespaces)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
@@ -318,20 +379,37 @@ enum LyricsParser {
         return cleaned.isEmpty ? nil : cleaned
     }
 
-    private static func strippedOfPunctuation(_ line: LyricLine) -> LyricLine {
+    private static func spacingOutPunctuation(_ line: LyricLine) -> LyricLine {
         var words = line.words
         var text = line.text
         if let timedWords = line.words {
             var kept: [LyricWord] = []
             for word in timedWords {
-                let stripped = removingPunctuation(from: word.text)
-                // A word that held only punctuation disappears; a
-                // whitespace-only word is a word gap and stays, merged
-                // into the previous gap when they end up adjacent.
-                if stripped.isEmpty, !word.text.allSatisfy(\.isWhitespace) { continue }
-                if stripped.allSatisfy(\.isWhitespace),
-                   let last = kept.last, last.text.allSatisfy(\.isWhitespace) { continue }
-                kept.append(word.replacingText(stripped))
+                let spaced = collapsingSpaceRuns(in: replacingPunctuationWithSpace(from: word.text))
+                if spaced.isEmpty { continue }
+                if spaced.allSatisfy(\.isWhitespace) {
+                    // A word that held only punctuation becomes a gap
+                    // word, so its timing and the visual break both
+                    // survive; it merges into an adjacent gap, and a
+                    // leading gap is trimmed away.
+                    guard let last = kept.last, !last.text.hasSuffix(" ") else { continue }
+                    kept.append(word.replacingText(" "))
+                } else {
+                    var wordText = spaced
+                    if kept.last?.text.hasSuffix(" ") == true, wordText.hasPrefix(" ") {
+                        wordText = String(wordText.dropFirst())
+                    }
+                    kept.append(word.replacingText(wordText))
+                }
+            }
+            // The line's text starts and ends with a sung word: no
+            // trailing gap word, no stray space at either end.
+            while let last = kept.last, last.text.allSatisfy(\.isWhitespace) { kept.removeLast() }
+            if let last = kept.last, last.text.hasSuffix(" ") {
+                kept[kept.count - 1] = last.replacingText(String(last.text.dropLast()))
+            }
+            if let first = kept.first, first.text.hasPrefix(" ") {
+                kept[0] = first.replacingText(String(first.text.dropFirst()))
             }
             words = kept
             text = kept.map(\.text).joined()

@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.1.1 - 2026-12-04
+
+### Fixed
+
+- **iOS**: lyric punctuation is now replaced with spaces to keep phrase breaks, instead of being removed; opening credit lines keep their original text.
+
+---
+
+### 修复
+
+- **iOS**：歌词标点改为以空格替代，保留断句间隔；开头的制作人员名单行保持原文不变。
+
 ## 1.1.0 - 2026-12-04
 
 ### Added
