@@ -44,6 +44,36 @@ struct SettingsSheet: View {
         }
     }
 }
+
+/// The Settings tab page: the same stack, title and destinations as
+/// `SettingsSheet`, hosted as a regular tab page instead of a sheet (so no
+/// 完成 button). It keeps its own `SettingsPage` stack — the tab stacks in
+/// `IOSMainWindow` are `[Destination]` stacks and cannot carry
+/// `SettingsPage` values.
+struct SettingsTabPage: View {
+    @Environment(\.openDestination) private var openDestination
+    @State private var path: [SettingsView.SettingsPage] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            SettingsView()
+                .navigationTitle("设置")
+                .navigationBarTitleDisplayMode(.inline)
+                .navigationDestination(for: SettingsView.SettingsPage.self) { page in
+                    switch page {
+                    case .storage:
+                        StorageSpaceView {
+                            openDestination(.downloaded)
+                        }
+                    case .lxSources:
+                        LXSourceSettingsView()
+                    case .soundEffects:
+                        SoundEffectsPage()
+                    }
+                }
+        }
+    }
+}
 #endif
 
 struct SettingsView: View {

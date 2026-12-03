@@ -32,6 +32,7 @@ public struct IOSMainWindow: View {
     @State private var showSettings = false
     @State private var homePath: [Destination] = []
     @State private var explorePath: [Destination] = []
+    @State private var settingsPath: [Destination] = []
     @State private var searchPath: [Destination] = []
     @State private var libraryPath: [Destination] = []
     @State private var iPadPath: [Destination] = []
@@ -265,6 +266,10 @@ public struct IOSMainWindow: View {
                 tabStack(.explore) { ExploreView() }
             }
 
+            Tab("设置", systemImage: "gearshape", value: .settings) {
+                SettingsTabPage()
+            }
+
             Tab("我的", systemImage: "person.crop.circle", value: .library) {
                 tabStack(.library) { IOSLibraryView(showLogin: $showLogin) }
             }
@@ -282,6 +287,7 @@ public struct IOSMainWindow: View {
             ZStack {
                 page(.home) { tabStack(.home) { HomeView() } }
                 page(.explore) { tabStack(.explore) { ExploreView() } }
+                page(.settings) { SettingsTabPage() }
                 page(.search) { tabStack(.search) { SearchView(query: "") } }
                 page(.library) { tabStack(.library) { IOSLibraryView(showLogin: $showLogin) } }
             }
@@ -307,6 +313,7 @@ public struct IOSMainWindow: View {
         switch tab {
         case .home: homePath = []
         case .explore: explorePath = []
+        case .settings: settingsPath = []
         case .search: searchPath = []
         case .library: libraryPath = []
         }
@@ -331,7 +338,9 @@ public struct IOSMainWindow: View {
         @ViewBuilder _ content: () -> Content
     ) -> some View {
         NavigationStack(path: binding(for: tab)) {
-            content().appDestinations()
+            content()
+                .navigationBarTitleDisplayMode(.inline)
+                .appDestinations()
         }
         .publishesWindowHorizontalInsets()
     }
@@ -351,6 +360,7 @@ public struct IOSMainWindow: View {
         switch tab {
         case .home: return $homePath
         case .explore: return $explorePath
+        case .settings: return $settingsPath
         case .search: return $searchPath
         case .library: return $libraryPath
         }
@@ -358,13 +368,14 @@ public struct IOSMainWindow: View {
 }
 
 enum IOSTab: Hashable {
-    case home, explore, search, library
+    case home, explore, settings, search, library
 }
 
 extension IOSMainWindow {
     static let tabItems: [GlassTabBar.Item] = [
         .init(tab: .home, title: "推荐", icon: "house"),
         .init(tab: .explore, title: "精选", icon: "square.grid.2x2"),
+        .init(tab: .settings, title: "设置", icon: "gearshape"),
         .init(tab: .search, title: "搜索", icon: "magnifyingglass"),
         .init(tab: .library, title: "我的", icon: "person.crop.circle"),
     ]
@@ -620,7 +631,6 @@ struct IOSMiniPlayerBar: View {
 struct IOSLibraryView: View {
     @Binding var showLogin: Bool
     @EnvironmentObject private var account: AccountStore
-    @Environment(\.presentSettingsSheet) private var presentSettingsSheet
     @State private var showNewPlaylist = false
     @State private var newPlaylistName = ""
 
@@ -788,16 +798,6 @@ struct IOSLibraryView: View {
             }
         }
         .navigationTitle("我的")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    presentSettingsSheet()
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-                .accessibilityLabel("设置")
-            }
-        }
         .alert("新建歌单", isPresented: $showNewPlaylist) {
             TextField("歌单名称", text: $newPlaylistName)
             Button("创建") {
