@@ -1422,6 +1422,12 @@ struct NowPlayingView: View {
                     .foregroundStyle(.white.opacity(0.6))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if player.lyrics != nil {
+            // Lyrics resolved but empty — settled, not loading.
+            Text("暂无歌词")
+                .font(.system(size: 15))
+                .foregroundStyle(.white.opacity(0.6))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ProgressView()
                 .controlSize(.small)
@@ -1650,6 +1656,12 @@ private struct IOSImmersiveLyricsColumn: View {
                         .foregroundStyle(.white.opacity(0.6))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if player.lyrics != nil {
+                // Lyrics resolved but empty — settled, not loading.
+                Text("暂无歌词")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ProgressView()
                     .controlSize(.small)
@@ -2394,6 +2406,14 @@ private struct IOSMinimalLyricsColumn: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .onTapGesture(perform: closeLyrics)
+                } else if player.lyrics != nil {
+                    // Lyrics resolved but empty — settled, not loading.
+                    Text("暂无歌词")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.white.opacity(0.6))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: closeLyrics)
                 } else {
                     ProgressView()
                         .controlSize(.small)

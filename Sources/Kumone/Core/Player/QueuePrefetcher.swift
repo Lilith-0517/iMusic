@@ -223,8 +223,13 @@ final class QueuePrefetcher {
 
     /// The words and artwork a cached song shows offline, like a download.
     static func keepPlaybackData(track: Track, scope: String?) async {
-        guard let scope, track.platform == .netease else { return }
-        let lyrics = try? await MusicAPI.lyric(id: track.id)
+        guard let scope else { return }
+        let lyrics: LyricResponse?
+        if track.platform == .netease {
+            lyrics = try? await MusicAPI.lyric(id: track.id)
+        } else {
+            lyrics = await PlatformLyricService.lyric(for: track)
+        }
         guard !Task.isCancelled else { return }
         await OfflineMetadataStore.shared.keepPlaybackData(track: track, lyrics: lyrics, scope: scope)
     }

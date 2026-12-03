@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Song search against the other platforms KMusic covers natively
@@ -156,50 +157,76 @@ enum PlatformSearchService {
     // MARK: - Migu
 
     private static func searchMigu(_ keywords: String, limit: Int) async throws -> [Track] {
-        // Parameter set as documented from KMusic's built-in Migu service
-        // (findings §3.5): the gateway expects `isCorrect` and a
-        // `searchSwitch` that also carries `lyricSong`; without them it
-        // answers without a song list.
+        // The jadeite v3 gateway rejects unsigned requests outright
+        // (HTTP 403 with a `{"code":"403"}` body, which parses as JSON
+        // and used to masquerade as "no results"). The signed request
+        // below is the one lx-music uses (and the three hex constants
+        // are the same ones sitting next to KMusic's Migu service in
+        // the binary, findings §3.5): an MD5 over
+        // keyword + signature salt + "yyapp2" + app salt + device id +
+        // millisecond timestamp, sent as headers. Verified live from
+        // this machine: unsigned → 403, signed → code "000000" with a
+        // real `songResultData` payload.
+        let deviceId = "963B7AA0D21511ED807EE5846EC87D20"
+        let timestamp = String(Int(Date().timeIntervalSince1970 * 1_000))
+        let signSource = keywords
+            + "6cdc72a439cef99a3418d2a78aa28c73"
+            + "yyapp2d16148780a1dcc7408e06336b98cfd50"
+            + deviceId + timestamp
+        let sign = Insecure.MD5.hash(data: Data(signSource.utf8))
+            .map { String(format: "%02x", $0) }.joined()
         let searchSwitch = encode("{\"song\":1,\"album\":0,\"singer\":0,\"tagSong\":1,\"mvSong\":0,\"bestShow\":1,\"songlist\":0,\"lyricSong\":0}")
         let url = "https://jadeite.migu.cn/music_search/v3/search/searchAll"
-            + "?uiVersion=A_music_3.6.1&text=\(encode(keywords))&pageNo=1&pageSize=\(limit)"
-            + "&searchSwitch=\(searchSwitch)&isCopyright=1&isCorrect=0"
-        let object = try await jsonObject(
-            url: url,
-            userAgent: "Mozilla/5.0 (Linux; Android 11; Mi 11 Build/RKQ1.200826.002) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.210 Mobile Safari/537.36",
-            referer: "https://m.music.migu.cn/"
+            + "?isCorrect=0&isCopyright=1&searchSwitch=\(searchSwitch)"
+            + "&pageSize=\(limit)&text=\(encode(keywords))&pageNo=1&sort=0&sid=USS"
+        var request = URLRequest(url: URL(string: url)!)
+        request.setValue("A_music_3.6.1", forHTTPHeaderField: "uiVersion")
+        request.setValue(deviceId, forHTTPHeaderField: "deviceId")
+        request.setValue(timestamp, forHTTPHeaderField: "timestamp")
+        request.setValue(sign, forHTTPHeaderField: "sign")
+        request.setValue("0146921", forHTTPHeaderField: "channel")
+        request.setValue(
+            "Mozilla/5.0 (Linux; U; Android 11.0.0; zh-cn; MI 11 Build/OPR1.170623.032) AppleWebKit/534.30 (KHTML, like Gecko) Version/4.0 Mobile Safari/534.30",
+            forHTTPHeaderField: "User-Agent"
         )
-        guard let resultData = object["songResultData"] as? [String: Any],
-              let list = (resultData["result"] as? [[String: Any]])
-                ?? (resultData["resultList"] as? [[String: Any]])
+        let object = try await jsonObject(request: request)
+        // Response shape (verified live): `songResultData.resultList`
+        // is an array of song *groups*, each itself an array; songs
+        // carry `singerList`, a string `album`, relative `img1/2/3`
+        // cover paths and a plain-LRC `lrcUrl`.
+        guard (object["code"] as? String) == "000000",
+              let resultData = object["songResultData"] as? [String: Any],
+              let groups = resultData["resultList"] as? [[[String: Any]]]
         else { throw AudioSourceProviderError.invalidResponse }
-        return list.compactMap { item in
-            guard let copyrightId = (item["copyrightId"] as? String)
-                    ?? (item["songId"] as? String)
-                    ?? (item["id"] as? String),
+        var seen = Set<String>()
+        return groups.flatMap { $0 }.compactMap { item in
+            guard let copyrightId = item["copyrightId"] as? String,
                   !copyrightId.isEmpty,
+                  seen.insert(copyrightId).inserted,
                   let name = item["name"] as? String
             else { return nil }
-            let singers = (item["singers"] as? [[String: Any]] ?? []).compactMap { singer in
+            let singers = (item["singerList"] as? [[String: Any]] ?? []).compactMap { singer in
                 (singer["name"] as? String).map { ArtistRef(id: 0, name: cleaned($0)) }
             }
-            let album = (item["albums"] as? [[String: Any]])?.first
-            var picUrl = (item["imgItems"] as? [[String: Any]])?.first?["img"] as? String
-            if picUrl?.hasPrefix("http://") == true {
-                picUrl = picUrl?.replacingOccurrences(of: "http://", with: "https://")
+            var picUrl = (item["img3"] as? String) ?? (item["img2"] as? String) ?? (item["img1"] as? String)
+            if let pic = picUrl, !pic.hasPrefix("http") {
+                picUrl = "https://d.musicapp.migu.cn" + pic
             }
             return Track(
                 id: Track.foreignID(platform: .migu, platformID: copyrightId),
                 name: cleaned(name),
                 artists: singers,
                 album: AlbumRef(
-                    id: Int(album?["id"] as? String ?? "") ?? 0,
-                    name: cleaned(album?["name"] as? String ?? ""),
+                    id: intValue(item["albumId"]) ?? 0,
+                    name: cleaned(item["album"] as? String ?? ""),
                     picUrl: picUrl
                 ),
                 durationMS: durationMS(item["duration"]),
                 platform: .migu,
-                platformID: copyrightId
+                platformID: copyrightId,
+                // The plain-LRC URL rides in the extra id so the lyric
+                // loader can fetch it without another lookup.
+                platformExtraID: item["lrcUrl"] as? String
             )
         }
     }

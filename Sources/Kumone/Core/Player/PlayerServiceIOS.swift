@@ -1358,17 +1358,37 @@ final class PlayerService: ObservableObject {
             lyrics = LyricsParser.parse(saved)
             updateLyricsCursor(at: progress)
         }
+        // Foreign tracks fetch lyrics from their own platform (their
+        // id is a synthetic local hash, not a NetEase song id).
+        if track.platform != .netease {
+            await loadForeignLyrics(for: track, generation: generation, scope: scope)
+            return
+        }
         guard !usesOfflineQueue else { return }
-        // Foreign tracks have no NetEase lyric to fetch with their
-        // synthetic local id; they play without lyrics until a platform
-        // lyric source exists.
-        guard track.platform == .netease else { return }
         let response = try? await MusicAPI.lyric(id: track.id)
         guard generation == resolveGeneration, let response else { return }
         lyrics = LyricsParser.parse(response)
         updateLyricsCursor(at: progress)
         if let scope, SettingsManager.shared.enableAudioCache || DownloadManager.shared.isDownloaded(trackID: track.id) {
             await OfflineMetadataStore.shared.keepPlaybackData(track: track, lyrics: response, scope: scope)
+        }
+    }
+
+    /// Platform-native lyrics for KuWo/KuGou/QQ/Migu tracks. Whatever
+    /// the outcome, `lyrics` must end up non-nil when nothing was
+    /// cached: the lyric views read nil as "still loading" and would
+    /// spin forever on a failed fetch.
+    private func loadForeignLyrics(for track: Track, generation: Int, scope: String?) async {
+        let response = usesOfflineQueue ? nil : await PlatformLyricService.lyric(for: track)
+        guard generation == resolveGeneration else { return }
+        if let response {
+            lyrics = LyricsParser.parse(response)
+            updateLyricsCursor(at: progress)
+            if let scope, SettingsManager.shared.enableAudioCache || DownloadManager.shared.isDownloaded(trackID: track.id) {
+                await OfflineMetadataStore.shared.keepPlaybackData(track: track, lyrics: response, scope: scope)
+            }
+        } else if lyrics == nil {
+            lyrics = ParsedLyrics()
         }
     }
 

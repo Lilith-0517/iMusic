@@ -2778,15 +2778,34 @@ final class PlayerService: ObservableObject {
             guard !Task.isCancelled, generation == resolveGeneration else { return }
             applyLyrics(saved)
         }
-        guard !Task.isCancelled, generation == resolveGeneration, !usesOfflineQueue else { return }
-        // Foreign tracks have no NetEase lyric to fetch (their id is a
-        // local hash, not a NetEase song id).
-        guard track.platform == .netease else { return }
+        guard !Task.isCancelled, generation == resolveGeneration else { return }
+        // Foreign tracks fetch lyrics from their own platform (their id
+        // is a local hash, not a NetEase song id).
+        if track.platform != .netease {
+            await loadForeignLyrics(for: track, generation: generation, scope: scope)
+            return
+        }
+        guard !usesOfflineQueue else { return }
         let response = try? await MusicAPI.lyric(id: track.id)
         guard !Task.isCancelled, generation == resolveGeneration, let response else { return }
         applyLyrics(response)
         // The engine caches every song it streams, so each one may play offline.
         if let scope { await OfflineMetadataStore.shared.keepPlaybackData(track: track, lyrics: response, scope: scope) }
+    }
+
+    /// Platform-native lyrics for KuWo/KuGou/QQ/Migu tracks. Whatever
+    /// the outcome, `lyrics` must end up non-nil when nothing was
+    /// cached: the lyric views read nil as "still loading" and would
+    /// spin forever on a failed fetch.
+    private func loadForeignLyrics(for track: Track, generation: Int, scope: String?) async {
+        let response = usesOfflineQueue ? nil : await PlatformLyricService.lyric(for: track)
+        guard !Task.isCancelled, generation == resolveGeneration else { return }
+        if let response {
+            applyLyrics(response)
+            if let scope { await OfflineMetadataStore.shared.keepPlaybackData(track: track, lyrics: response, scope: scope) }
+        } else if lyrics == nil {
+            lyrics = ParsedLyrics()
+        }
     }
 
     private func applyLyrics(_ response: LyricResponse) {
