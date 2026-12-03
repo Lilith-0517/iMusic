@@ -60,8 +60,8 @@ jobs:
       # and contributors get. On a fresh checkout this is effectively a no-op,
       # but it guarantees the CarPlay overlay can never leak into this build.
       - name: Configure iOS (default, CarPlay off)
-        run: Scripts/configure-ios.sh
-
+        run: bash Scripts/configure-ios.sh
+        
       - name: Derive version
         run: |
           VERSION="$(sed -n 's/^## \([0-9][0-9.]*\) - .*/\1/p' CHANGELOG.md | head -n 1)"
