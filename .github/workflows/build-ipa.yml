@@ -10,7 +10,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write # create GitHub Releases with the built IPA attached
 
 concurrency:
   group: build-ipa-${{ github.ref }}
@@ -61,7 +61,7 @@ jobs:
       # but it guarantees the CarPlay overlay can never leak into this build.
       - name: Configure iOS (default, CarPlay off)
         run: bash Scripts/configure-ios.sh
-        
+
       - name: Derive version
         run: |
           VERSION="$(sed -n 's/^## \([0-9][0-9.]*\) - .*/\1/p' CHANGELOG.md | head -n 1)"
@@ -90,3 +90,19 @@ jobs:
           name: Kumone-iOS-${{ env.VERSION }}-unsigned
           path: dist/Kumone-iOS-${{ env.VERSION }}.ipa
           if-no-files-found: error
+
+      # Publish a versioned GitHub Release with the IPA attached directly
+      # (no zip wrapper), tagged v<VERSION>-b<BUILD_NUMBER> where the build
+      # number is the commit count — so every install can be traced to an
+      # exact build from the repo's Releases page.
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${VERSION}-b${BUILD_NUMBER}"
+          ASSET="dist/Kumone-iOS-${VERSION}-b${BUILD_NUMBER}.ipa"
+          cp "dist/Kumone-iOS-${VERSION}.ipa" "$ASSET"
+          gh release create "$TAG" "$ASSET" \
+            --title "Kumone ${VERSION} (build ${BUILD_NUMBER})" \
+            --notes "Unsigned IPA built from commit ${GITHUB_SHA:0:7}. Download the .ipa file below and install it with SideStore." \
+          || gh release upload "$TAG" "$ASSET" --clobber
