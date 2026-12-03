@@ -1,3 +1,4 @@
+import Compression
 import CryptoKit
 import Foundation
 import JavaScriptCore
@@ -278,11 +279,17 @@ final class LXJSEngine {
         }
     }
 
-    // MARK: - zlib (RFC 1950)
+    // MARK: - zlib (RFC 1950) via NSData's Compression support
 
-    // BISECT: zlib temporarily stubbed while isolating the build failure.
-    private static func zlibInflate(_ data: Data) -> Data? { nil }
-    private static func zlibDeflate(_ data: Data) -> Data? { nil }
+    private static func zlibInflate(_ data: Data) -> Data? {
+        guard let output = try? (data as NSData).decompressed(using: .zlib) else { return nil }
+        return output as Data
+    }
+
+    private static func zlibDeflate(_ data: Data) -> Data? {
+        guard let output = try? (data as NSData).compressed(using: .zlib) else { return nil }
+        return output as Data
+    }
 
     // MARK: - Injected JS
 
