@@ -319,7 +319,7 @@ struct SettingsView: View {
 
             Section {
                 VStack(spacing: 2) {
-                    Text("Kumone")
+                    Text("iMusic")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     Text(appVersionAndBuild)
@@ -391,9 +391,9 @@ struct SettingsView: View {
 
     private var appVersionAccessibilityLabel: String {
         if let build = appBuild, !build.isEmpty {
-            return "Kumone, version \(appVersion), build \(build)"
+            return "iMusic, version \(appVersion), build \(build)"
         }
-        return "Kumone, version \(appVersion)"
+        return "iMusic, version \(appVersion)"
     }
 
 }

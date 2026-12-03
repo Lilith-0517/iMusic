@@ -495,8 +495,8 @@
 "可用" = "Available";
 "正在计算存储空间…" = "Calculating storage…";
 "暂时无法读取设备容量" = "Device capacity is unavailable";
-"Kumone 占用" = "Kumone Storage";
-"已统计的 Kumone 占用" = "Measured Kumone Storage";
+"iMusic 占用" = "iMusic Storage";
+"已统计的 iMusic 占用" = "Measured iMusic Storage";
 "部分存储信息不可用" = "Some storage information is unavailable";
 "其他账号的下载占用 %@。" = "Other accounts’ downloads use %@.";
 "应用数据" = "App Data";
@@ -560,14 +560,14 @@
 "同步目录不可用" = "Sync folder unavailable";
 "等待 iCloud 下载" = "Waiting for iCloud download";
 "同步数据损坏" = "Sync data is damaged";
-"同步数据需要更新版本的 Kumone" = "Sync data requires a newer version of Kumone";
+"同步数据需要更新版本的 iMusic" = "Sync data requires a newer version of iMusic";
 "接续需要登录同一账号" = "Sign in to the same account to continue playback";
 "iCloud 账号已更改" = "iCloud account changed";
 "在菜单栏显示" = "Show in Menu Bar";
 "暂无播放" = "Nothing Playing";
-"打开 Kumone" = "Open Kumone";
+"打开 iMusic" = "Open iMusic";
 "设置…" = "Settings…";
-"退出 Kumone" = "Quit Kumone";
+"退出 iMusic" = "Quit iMusic";
 
 "开始之前" = "Before You Start";
 "先做两道算术题，答对才能开始使用。" = "Two sums first. Get both right to start.";
@@ -627,7 +627,7 @@
 "关闭播放列表" = "Close Queue";
 "同步我喜欢的音乐、歌单与每日推荐" = "Sync your Liked Songs, playlists and daily picks";
 "导入到签名工具" = "Open in Signing Tool";
-"已保存到「文件」App ▸ 我的 iPhone ▸ Kumone。用下方按钮直接导入签名工具（全能签 / ESign 等），或在「文件」里手动打开。" = "Saved to Files ▸ On My iPhone ▸ Kumone. Use the button below to open it in your signing tool (such as ESign), or open it from Files.";
+"已保存到「文件」App ▸ 我的 iPhone ▸ iMusic。用下方按钮直接导入签名工具（全能签 / ESign 等），或在「文件」里手动打开。" = "Saved to Files ▸ On My iPhone ▸ iMusic. Use the button below to open it in your signing tool (such as ESign), or open it from Files.";
 "已装 TrollStore（巨魔）将自动安装；否则用「下载 IPA」手动侧载" = "With TrollStore installed, it installs automatically; otherwise use “Download IPA” to sideload";
 "我的音乐" = "My Music";
 "打开专辑：%@" = "Open Album: %@";
@@ -692,7 +692,7 @@
 "已拷贝" = "Copied";
 "评论卡片：%@" = "Comment card: %@";
 "%@ 的评论" = "Comment on %@";
-"没有相册权限，请在系统设置中允许 Kumone 添加照片" = "Kumone can’t add photos. Allow it in Settings.";
+"没有相册权限，请在系统设置中允许 iMusic 添加照片" = "iMusic can’t add photos. Allow it in Settings.";
 "热门评论" = "Top Comments";
 "最新评论" = "Latest Comments";
 "还没有评论" = "No comments yet";
