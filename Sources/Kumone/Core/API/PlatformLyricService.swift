@@ -84,7 +84,8 @@ enum PlatformLyricService {
               let raw = Data(base64Encoded: content)
         else { return nil }
         if (download["fmt"] as? String) == "krc" {
-            return nil // BISECT B2: decodeKRC/convertKRC removed
+            guard let decoded = decodeKRC(raw) else { return nil }
+            return makeResponse(lrc: decoded.lyric, tlyric: decoded.tlyric, romalrc: decoded.romaji)
         }
         guard let lrc = String(data: raw, encoding: .utf8) else { return nil }
         return makeResponse(lrc: lrc)
@@ -96,6 +97,76 @@ enum PlatformLyricService {
         request.setValue("expand_search_manager.cpp:852736169:451", forHTTPHeaderField: "KG-THash")
         request.setValue("KuGou2012-9020-ExpandSearchManager", forHTTPHeaderField: "User-Agent")
         return request
+    }
+
+    /// KRC payload: base64 → 4-byte "krc1" magic → XOR with the fixed
+    /// 16-byte key → zlib inflate → `[start,dur]<off,dur,0>word…` lines.
+    private static func decodeKRC(_ raw: Data) -> (lyric: String, tlyric: String?, romaji: String?)? {
+        guard raw.count > 4 else { return nil }
+        let key: [UInt8] = [0x40, 0x47, 0x61, 0x77, 0x5e, 0x32, 0x74, 0x47,
+                            0x51, 0x36, 0x31, 0x2d, 0xce, 0xd2, 0x6e, 0x69]
+        var bytes = [UInt8](raw.dropFirst(4))
+        for index in bytes.indices { bytes[index] ^= key[index % 16] }
+        // NSData's decompressed(using:) returns NSData; bridge it to
+        // Data explicitly, as LXJSEngine.zlibInflate does.
+        guard let inflated = try? (Data(bytes) as NSData).decompressed(using: .zlib),
+              let text = String(data: inflated as Data, encoding: .utf8)
+        else { return nil }
+        return convertKRC(text)
+    }
+
+    /// KRC text → LRC, plus the `[language:]` block's translation and
+    /// romaji lines (arrays of per-word strings, one entry per timed
+    /// line), following lx-music's parseLyric.
+    private static func convertKRC(_ rawText: String) -> (lyric: String, tlyric: String?, romaji: String?) {
+        var text = rawText.replacingOccurrences(of: "\r", with: "")
+        var translation: [String]?
+        var romaji: [String]?
+        let languagePattern = #"\[language:([\w=+\/]+)\]"#
+        if let regex = try? NSRegularExpression(pattern: languagePattern),
+           let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+           let base64Range = Range(match.range(at: 1), in: text),
+           let data = Data(base64Encoded: String(text[base64Range])),
+           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let content = object["content"] as? [[String: Any]] {
+            for item in content {
+                guard let perLine = item["lyricContent"] as? [[String]] else { continue }
+                let joined = perLine.map { $0.joined() }
+                if (item["type"] as? Int) == 1 { translation = joined }
+                if (item["type"] as? Int) == 0 { romaji = joined }
+            }
+            if let fullRange = Range(match.range, in: text) {
+                text.removeSubrange(fullRange)
+            }
+        }
+
+        var lrcLines: [String] = []
+        var tLines: [String] = []
+        var rLines: [String] = []
+        var timedIndex = 0
+        for line in text.components(separatedBy: "\n") {
+            // Timed lines open with `[<startMs>,<durationMs>]`; metadata
+            // (`[ti:]`, `[id:$…]`) and anything else is skipped.
+            guard line.hasPrefix("["),
+                  let comma = line.firstIndex(of: ","),
+                  let close = line.firstIndex(of: "]"),
+                  let startMS = Int(line[line.index(after: line.startIndex)..<comma])
+            else { continue }
+            let tag = timeTag(milliseconds: startMS)
+            let body = String(line[line.index(after: close)...])
+                .replacingOccurrences(of: #"<\d+,\d+,\d+>"#, with: "", options: .regularExpression)
+            lrcLines.append(tag + decodeEntities(body))
+            if let translation, timedIndex < translation.count, !translation[timedIndex].isEmpty {
+                tLines.append(tag + decodeEntities(translation[timedIndex]))
+            }
+            if let romaji, timedIndex < romaji.count, !romaji[timedIndex].isEmpty {
+                rLines.append(tag + decodeEntities(romaji[timedIndex]))
+            }
+            timedIndex += 1
+        }
+        return (lrcLines.joined(separator: "\n"),
+                tLines.isEmpty ? nil : tLines.joined(separator: "\n"),
+                rLines.isEmpty ? nil : rLines.joined(separator: "\n"))
     }
 
     // MARK: - KuWo
