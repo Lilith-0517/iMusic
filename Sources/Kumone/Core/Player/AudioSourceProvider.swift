@@ -10,7 +10,7 @@ enum AudioSourceID: String, CaseIterable, Hashable {
 
     var displayName: String {
         switch self {
-        case .pyncmd: return "pyncmd"
+        case .pyncmd: return String(localized: "网易云")
         case .lx: return String(localized: "LX 自定义音源")
         case .kugou: return String(localized: "酷狗音乐")
         case .kuwo: return String(localized: "酷我音乐")

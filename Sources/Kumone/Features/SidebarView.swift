@@ -20,7 +20,6 @@ struct SidebarView: View {
             Section {
                 row(.home, title: "推荐", icon: "house.fill")
                 row(.explore, title: "精选", icon: "square.grid.2x2.fill")
-                row(.fm, title: "漫游", icon: "wave.3.right.circle.fill")
             }
 
             if !account.hasAuthCookie {
@@ -253,26 +252,8 @@ struct SidebarView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                SyncedLoginButtons()
-                    .padding(.horizontal, 14)
-                Button {
-                    showLogin = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "person.crop.circle")
-                            .font(.system(size: 18))
-                            .foregroundStyle(.secondary)
-                        Text("登录账号")
-                            .font(.system(size: 12.5, weight: .medium))
-                        Spacer()
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+            SyncedLoginButtons()
                 .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-            }
         }
     }
 }

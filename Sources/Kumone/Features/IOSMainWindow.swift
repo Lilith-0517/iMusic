@@ -32,7 +32,6 @@ public struct IOSMainWindow: View {
     @State private var showSettings = false
     @State private var homePath: [Destination] = []
     @State private var explorePath: [Destination] = []
-    @State private var fmPath: [Destination] = []
     @State private var searchPath: [Destination] = []
     @State private var libraryPath: [Destination] = []
     @State private var iPadPath: [Destination] = []
@@ -266,10 +265,6 @@ public struct IOSMainWindow: View {
                 tabStack(.explore) { ExploreView() }
             }
 
-            Tab("漫游", systemImage: "wave.3.right.circle", value: .fm) {
-                tabStack(.fm) { FMView() }
-            }
-
             Tab("我的", systemImage: "person.crop.circle", value: .library) {
                 tabStack(.library) { IOSLibraryView(showLogin: $showLogin) }
             }
@@ -287,7 +282,6 @@ public struct IOSMainWindow: View {
             ZStack {
                 page(.home) { tabStack(.home) { HomeView() } }
                 page(.explore) { tabStack(.explore) { ExploreView() } }
-                page(.fm) { tabStack(.fm) { FMView() } }
                 page(.search) { tabStack(.search) { SearchView(query: "") } }
                 page(.library) { tabStack(.library) { IOSLibraryView(showLogin: $showLogin) } }
             }
@@ -313,7 +307,6 @@ public struct IOSMainWindow: View {
         switch tab {
         case .home: homePath = []
         case .explore: explorePath = []
-        case .fm: fmPath = []
         case .search: searchPath = []
         case .library: libraryPath = []
         }
@@ -358,7 +351,6 @@ public struct IOSMainWindow: View {
         switch tab {
         case .home: return $homePath
         case .explore: return $explorePath
-        case .fm: return $fmPath
         case .search: return $searchPath
         case .library: return $libraryPath
         }
@@ -366,14 +358,13 @@ public struct IOSMainWindow: View {
 }
 
 enum IOSTab: Hashable {
-    case home, explore, fm, search, library
+    case home, explore, search, library
 }
 
 extension IOSMainWindow {
     static let tabItems: [GlassTabBar.Item] = [
         .init(tab: .home, title: "推荐", icon: "house"),
         .init(tab: .explore, title: "精选", icon: "square.grid.2x2"),
-        .init(tab: .fm, title: "漫游", icon: "dot.radiowaves.left.and.right"),
         .init(tab: .search, title: "搜索", icon: "magnifyingglass"),
         .init(tab: .library, title: "我的", icon: "person.crop.circle"),
     ]
@@ -660,25 +651,6 @@ struct IOSLibraryView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                } else {
-                    Button {
-                        showLogin = true
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "person.crop.circle.badge.plus")
-                                .font(.system(size: 32))
-                                .foregroundStyle(Theme.accent)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("登录账号")
-                                    .font(.headline)
-                                    .foregroundStyle(.primary)
-                                Text("同步我喜欢的音乐、歌单与每日推荐")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.vertical, 6)
-                    }
                 }
             }
 
