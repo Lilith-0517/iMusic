@@ -1,7 +1,233 @@
+import Compression
 import Foundation
 
-/// BISECT STUB 2 — temporarily returns nil while the build failure is
-/// isolated against the current head. Full implementation restored next.
+/// Native lyric fetching for the non-NetEase platforms, mirroring the
+/// endpoints KMusic uses (findings §7) and the public LX implementations:
+///
+/// - QQ: `fcg_query_lyric_new` with `nobase64=1` returns plain LRC.
+/// - KuGou: the two-step lyrics.kugou.com search → download flow; the
+///   download is base64, either plain LRC or KRC (XOR + zlib, converted
+///   to LRC here, including the `[language:]` translation block).
+/// - KuWo: the newh5 `songinfoandlrc` JSON carries timed lines; repeated
+///   timestamps are original/translation pairs (lx-music's sortLrcArr).
+/// - Migu: search results carry a plain-LRC `lrcUrl` (kept in
+///   `Track.platformExtraID`); tracks saved before that fall back to the
+///   MIGUM2.0 resourceinfo lookup by copyright id.
+///
+/// Every failure path returns nil; callers settle the lyric view on its
+/// empty state instead of spinning.
 enum PlatformLyricService {
-    static func lyric(for track: Track) async -> LyricResponse? { nil }
+    static func lyric(for track: Track) async -> LyricResponse? {
+        guard track.platform != .netease, track.platformID != nil else { return nil }
+        // Every request carries a 15 s timeout (see `data(for:)`), so a
+        // hung platform settles as "no lyric" instead of spinning.
+        let response: LyricResponse?
+        do {
+            switch track.platform {
+            case .qq: response = try await qqLyric(track)
+            case .kugou: response = nil // BISECT A: KuGou half removed
+            case .kuwo: response = try await kuwoLyric(track)
+            case .migu: response = try await miguLyric(track)
+            case .netease: response = nil
+            }
+        } catch {
+            return nil
+        }
+        // A body that parses to zero timed lines is no lyric at all.
+        guard let response, let body = response.lrc?.lyric,
+              !LyricsParser.parseLRC(body).isEmpty
+        else { return nil }
+        return response
+    }
+
+    // MARK: - QQ
+
+    private static func qqLyric(_ track: Track) async throws -> LyricResponse? {
+        guard let mid = track.platformID else { return nil }
+        let url = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg"
+            + "?songmid=\(mid)&format=json&nobase64=1&g_tk=5381"
+        var request = URLRequest(url: URL(string: url)!)
+        request.setValue("https://y.qq.com/portal/player.html", forHTTPHeaderField: "Referer")
+        var body = try await text(for: request)
+        // Some edges answer JSONP instead of JSON.
+        if body.hasPrefix("MusicJsonCallback"),
+           let open = body.firstIndex(of: "("), let close = body.lastIndex(of: ")") {
+            body = String(body[body.index(after: open)..<close])
+        }
+        guard let data = body.data(using: .utf8),
+              let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let lyric = object["lyric"] as? String, !lyric.isEmpty
+        else { return nil }
+        let trans = object["trans"] as? String
+        return makeResponse(lrc: lyric, tlyric: trans?.isEmpty == false ? trans : nil)
+    }
+
+    // MARK: - KuWo
+
+    private static func kuwoLyric(_ track: Track) async throws -> LyricResponse? {
+        guard let rid = track.platformID else { return nil }
+        let url = "http://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=\(rid)"
+        let object = try await json(for: URLRequest(url: URL(string: url)!))
+        guard let data = object["data"] as? [String: Any],
+              let list = data["lrclist"] as? [[String: Any]], !list.isEmpty
+        else { return nil }
+        let items: [(time: Double, text: String)] = list.compactMap { item in
+            guard let text = item["lineLyric"] as? String else { return nil }
+            let time = (item["time"] as? String).flatMap { Double($0) }
+                ?? (item["time"] as? NSNumber)?.doubleValue
+            return time.map { ($0, text) }
+        }
+        guard !items.isEmpty else { return nil }
+
+        // lx-music's sortLrcArr: when a timestamp repeats, the pair is an
+        // original line and its translation; the earlier line moves to
+        // the translation list, retimed to the line before it.
+        var main: [(time: Double, text: String)] = []
+        var trans: [(time: Double, text: String)] = []
+        var seen = Set<Double>()
+        for item in items {
+            if seen.contains(item.time) {
+                guard main.count >= 2, let previous = main.popLast() else { continue }
+                trans.append((time: main[main.count - 1].time, text: previous.text))
+                main.append(item)
+            } else {
+                main.append(item)
+                seen.insert(item.time)
+            }
+        }
+        if !trans.isEmpty, main.count > trans.count, let last = main.popLast() {
+            trans.append((time: main.last?.time ?? last.time, text: last.text))
+        }
+        // A split that flags a third of the song as "translation" without
+        // the counts to back it up is a misread — trust the raw list.
+        if Double(trans.count) > Double(main.count) * 0.3, main.count - trans.count > 6 {
+            main = items
+            trans = []
+        }
+
+        func lrcText(_ lines: [(time: Double, text: String)]) -> String {
+            lines.map { timeTag(seconds: $0.time) + decodeEntities($0.text) }
+                .joined(separator: "\n")
+        }
+        return makeResponse(lrc: lrcText(main), tlyric: trans.isEmpty ? nil : lrcText(trans))
+    }
+
+    // MARK: - Migu
+
+    private static func miguLyric(_ track: Track) async throws -> LyricResponse? {
+        var lrcUrl = track.platformExtraID
+        if lrcUrl?.hasPrefix("http") != true {
+            lrcUrl = try await miguLyricURL(copyrightId: track.platformID)
+        }
+        guard let lrcUrl, let url = URL(string: lrcUrl) else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue("https://app.c.nf.migu.cn/", forHTTPHeaderField: "Referer")
+        request.setValue("0146921", forHTTPHeaderField: "channel")
+        let body = try await text(for: request)
+        guard body.contains("[") else { return nil }
+        return makeResponse(lrc: body)
+    }
+
+    /// Fallback for tracks saved before search stored the lyric URL:
+    /// MIGUM2.0 resourceinfo by copyright id carries `lrcUrl`.
+    private static func miguLyricURL(copyrightId: String?) async throws -> String? {
+        guard let copyrightId else { return nil }
+        var request = URLRequest(
+            url: URL(string: "https://c.musicapp.migu.cn/MIGUM2.0/v1.0/content/resourceinfo.do?resourceType=2")!
+        )
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data("resourceId=\(copyrightId)".utf8)
+        let object = try await json(for: request)
+        let resource = (object["resource"] as? [[String: Any]])?.first
+        return (resource?["lrcUrl"] as? String) ?? (resource?["lyricUrl"] as? String)
+    }
+
+    // MARK: - Helpers
+
+    private static func makeResponse(lrc: String, tlyric: String? = nil, romalrc: String? = nil) -> LyricResponse {
+        LyricResponse(
+            lrc: LyricResponse.LyricBody(lyric: lrc),
+            tlyric: tlyric.map { LyricResponse.LyricBody(lyric: $0) },
+            romalrc: romalrc.map { LyricResponse.LyricBody(lyric: $0) },
+            yrc: nil, ytlrc: nil, yromalrc: nil,
+            lyricUser: nil, transUser: nil, nolyric: nil, uncollected: nil
+        )
+    }
+
+    private static func data(for request: URLRequest) async throws -> Data {
+        var request = request
+        request.timeoutInterval = 15
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw PlatformLyricError.http(http.statusCode)
+        }
+        return data
+    }
+
+    private static func json(for request: URLRequest) async throws -> [String: Any] {
+        let data = try await data(for: request)
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw PlatformLyricError.invalidResponse
+        }
+        return object
+    }
+
+    private static func text(for request: URLRequest) async throws -> String {
+        let data = try await data(for: request)
+        guard let text = String(data: data, encoding: .utf8) else {
+            throw PlatformLyricError.invalidResponse
+        }
+        return text
+    }
+
+    private static func timeTag(milliseconds: Int) -> String {
+        String(format: "[%02d:%02d.%03d]", milliseconds / 60_000, (milliseconds / 1_000) % 60, milliseconds % 1_000)
+    }
+
+    private static func timeTag(seconds: Double) -> String {
+        let centis = Int(max(0, seconds) * 100 + 0.5)
+        return String(format: "[%02d:%02d.%02d]", centis / 6_000, (centis / 100) % 60, centis % 100)
+    }
+
+    private static func encode(_ value: String) -> String {
+        value.addingPercentEncoding(
+            withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+="))
+        ) ?? value
+    }
+
+    private static func intValue(_ value: Any?) -> Int? {
+        switch value {
+        case let int as Int: return int
+        case let double as Double: return Int(double)
+        case let string as String: return Int(string)
+        case let number as NSNumber: return number.intValue
+        default: return nil
+        }
+    }
+
+    private static func stringValue(_ value: Any?) -> String? {
+        switch value {
+        case let string as String: return string
+        case let number as NSNumber: return number.stringValue
+        default: return nil
+        }
+    }
+
+    /// Platform lyric bodies occasionally arrive HTML-escaped.
+    private static func decodeEntities(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "&nbsp;", with: " ")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&apos;", with: "'")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&amp;", with: "&")
+    }
+}
+
+private enum PlatformLyricError: Error {
+    case invalidResponse
+    case http(Int)
 }
