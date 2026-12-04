@@ -377,58 +377,7 @@ private static var perSongBudget: TimeInterval { 75}
 /// then the platform's own ranking), so results are deterministic.
 static func match(_ source: PlaylistImportSourceTrack,
 config: PlaylistImportConfig) async -> Track? {
-let deadline = Date().addingTimeInterval(perSongBudget)
-let query = source.artists.isEmpty
-? source.title
-: "\(source.title) \(source.primaryArtist)"
-
-// Search every enabled platform; a platform that errors simply
-// contributes no candidates.
-var candidates: [Candidate] = []
-for (platformIndex, platform) in config.platforms.enumerated() {
-guard !Task.isCancelled else { return nil}
-let results = (try? await PlatformSearchService.searchSongs(
-platform: platform, keywords: query, limit: 8)) ?? []
-for (searchIndex, track) in results.enumerated() {
-if let candidate = Candidate(track: track, source: source,
-platformIndex: platformIndex,
-searchIndex: searchIndex) {
-candidates.append(candidate)
-}
-}
-}
-let ranked = candidates.sorted(by: Candidate.rankedBefore)
-guard !ranked.isEmpty else { return nil}
-let bestArtistScore = ranked.map(\.artistScore).max() ?? 0
-
-// Verification phase: walk the ranking, test-resolving until
-// three playable candidates are known (or the ranking runs
-// out). Lyrics are fetched per playable candidate so the
-// final pick can prefer one that has them.
-var verified: [(candidate: Candidate, tier: Int, hasLyrics: Bool)] = []
-for candidate in ranked.prefix(6) {
-if verified.count >= 3 || Date() > deadline || Task.isCancelled { break}
-guard let tier = await testResolve(candidate.track, config: config) else { continue}
-let lyrics = await hasLyrics(candidate.track)
-verified.append((candidate, tier, lyrics))
-// Early exit: a top-artist-match candidate that is
-// playable AND has lyrics cannot be beaten — higher
-// priorities are already maxed, and quality only breaks
-// ties among equals on both.
-if lyrics, candidate.artistScore == bestArtistScore,
-candidate.tagsMatch, verified.count == 1 {
-break
-}
-}
-guard let best = verified.sorted(by: { a, b in
-if a.candidate.artistScore!= b.candidate.artistScore {
-return a.candidate.artistScore > b.candidate.artistScore
-}
-if a.hasLyrics!= b.hasLyrics { return a.hasLyrics}
-if a.tier!= b.tier { return a.tier > b.tier}
-return Candidate.rankedBefore(a.candidate, b.candidate)
-}).first else { return nil}
-return best.candidate.track
+nil
 }
 
 /// A search result that survived the cheap filters, with its
