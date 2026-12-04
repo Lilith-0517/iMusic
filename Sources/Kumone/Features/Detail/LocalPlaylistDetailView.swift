@@ -1,4 +1,6 @@
+import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A playlist stored only on this device (see `LocalLibrary`). Same page
 /// scaffold as the online detail view, but the tracks come from
@@ -14,12 +16,18 @@ struct LocalPlaylistDetailView: View {
 
     @EnvironmentObject private var account: AccountStore
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var chromeVisibility = ChromeVisibility.shared
     private let player = PlayerService.shared
     @State private var showRename = false
     @State private var renameText = ""
     @State private var showDeleteConfirm = false
     @State private var showImport = false
-    @State private var showEdit = false
+    @State private var showCoverEdit = false
+    /// Cover-alert follow-ups: the alert's buttons set these to chain
+    /// into the photo / file pickers once the alert has dismissed.
+    @State private var photoItem: PhotosPickerItem?
+    @State private var showPhotoPicker = false
+    @State private var showFilePicker = false
     @State private var showReorder = false
     @State private var searchText = ""
     @State private var isSelecting = false
@@ -41,9 +49,15 @@ struct LocalPlaylistDetailView: View {
     }
 
     var body: some View {
-        // No scroll bar on this list, and the A–Z strip centers in the
-        // visible list region: ~195pt of header + pinned search above,
-        // ~130pt of mini player + tab bar below.
+        coverFilePicker(content: pageBody)
+    }
+
+    private var pageBody: some View {
+        // No scroll bar on this list, and the A–Z strip centers in
+        // the track-rows viewport: 195pt of header + pinned search
+        // above; the bottom is the scroll frame's own edge (on iOS 26
+        // the tab view's safe area already ends it above the mini
+        // player — the 130 only serves the pre-26 floating chrome).
         TrackListScrollView(trackIDs: visibleTracks.map(\.id), pinnedAccessory: searchAccessory, indexOverlay: indexBar, hidesScrollIndicators: true, indexTopInset: 195, indexBottomInset: 130) {
             VStack(alignment: .leading, spacing: 20) {
                 if let playlist {
@@ -91,6 +105,18 @@ struct LocalPlaylistDetailView: View {
         .safeAreaInset(edge: .bottom) {
             if isSelecting { batchBar }
         }
+        // Multi-select owns the bottom of the screen: the tab bar
+        // and mini player hide (the iOS 26 accessory follows the tab
+        // bar; the pre-26 custom chrome follows ChromeVisibility),
+        // leaving only the floating action capsule. Playback itself
+        // is untouched.
+        .hidesTabBarWhenActive(isSelecting)
+        .onChange(of: isSelecting) { selecting in
+            chromeVisibility.isBottomChromeHidden = selecting
+        }
+        .onDisappear {
+            chromeVisibility.isBottomChromeHidden = false
+        }
         .navigationTitle(isSelecting ? "已选 \(selectedIDs.count) 首" : (playlist?.name ?? ""))
         .toolbar {
             if playlist != nil {
@@ -103,9 +129,9 @@ struct LocalPlaylistDetailView: View {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
                             Button {
-                                showEdit = true
+                                showCoverEdit = true
                             } label: {
-                                Label("编辑歌单", systemImage: "pencil")
+                                Label("编辑封面", systemImage: "pencil")
                             }
                             Button {
                                 showImport = true
@@ -116,7 +142,7 @@ struct LocalPlaylistDetailView: View {
                                 renameText = playlist?.name ?? ""
                                 showRename = true
                             } label: {
-                                Label("重命名", systemImage: "textformat")
+                                Label("重命名歌单", systemImage: "textformat")
                             }
                             Button {
                                 isSelecting = true
@@ -162,8 +188,35 @@ struct LocalPlaylistDetailView: View {
         } message: {
             Text("删除后无法恢复")
         }
-        .sheet(isPresented: $showEdit) {
-            LocalPlaylistEditView(playlistID: playlistID, onDeleted: { dismiss() })
+        // The cover editor is the system-native alert, exactly as
+        // on 我喜欢的音乐： on iOS 26 it carries the native Liquid
+        // Glass material and the native pop/spring animation. Its
+        // buttons chain into the photo picker below and the file
+        // picker in `coverFilePicker`.
+        .alert("封面", isPresented: $showCoverEdit) {
+            Button("从相册选择") { showPhotoPicker = true }
+            Button("从文件选择") { showFilePicker = true }
+            if playlist?.customCoverFileName != nil {
+                Button("恢复默认封面") {
+                    account.removeLocalPlaylistCover(id: playlistID)
+                    ToastCenter.shared.show(String(localized: "已恢复为默认封面"))
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text(playlist?.customCoverFileName != nil ? "当前：自定义封面" : "当前：默认封面")
+        }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
+        .onChange(of: photoItem) { item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    applyCover(data)
+                } else {
+                    ToastCenter.shared.show(String(localized: "图片读取失败"))
+                }
+                photoItem = nil
+            }
         }
         .sheet(isPresented: $showImport) {
             PlaylistImportView(target: .playlist(playlistID))
@@ -182,6 +235,44 @@ struct LocalPlaylistDetailView: View {
             if isSelecting {
                 selectedIDs.formIntersection(Set(displayedTracks.map(\.id)))
             }
+        }
+    }
+
+    // MARK: Cover picking
+
+    /// Presents the file picker the same way the liked collection's
+    /// cover editor does: a real `UIDocumentPickerViewController` on
+    /// iOS, `.fileImporter` on macOS.
+    @ViewBuilder
+    private func coverFilePicker<Content: View>(content: Content) -> some View {
+        #if os(iOS)
+        content.sheet(isPresented: $showFilePicker) {
+            ImageDocumentPicker { url in
+                if let data = try? Data(contentsOf: url) {
+                    applyCover(data)
+                } else {
+                    ToastCenter.shared.show(String(localized: "图片读取失败"))
+                }
+            }
+            .ignoresSafeArea()
+        }
+        #else
+        content.fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.image]) { result in
+            if case .success(let url) = result,
+               let data = try? Data(contentsOf: url) {
+                applyCover(data)
+            } else if case .failure = result {
+                ToastCenter.shared.show(String(localized: "图片读取失败"))
+            }
+        }
+        #endif
+    }
+
+    private func applyCover(_ data: Data) {
+        if account.setLocalPlaylistCover(id: playlistID, imageData: data) {
+            ToastCenter.shared.show(String(localized: "封面已更新"))
+        } else {
+            ToastCenter.shared.show(String(localized: "这张图片无法使用"))
         }
     }
 
@@ -225,7 +316,7 @@ struct LocalPlaylistDetailView: View {
     /// The A–Z index bar for alphabetical sorts (title / artist /
     /// album), rendered by the scroll scaffold along the list's
     /// trailing edge; nil for every other sort, which hides the bar.
-    private func indexBar(proxy: ScrollViewProxy) -> AnyView? {
+    private func indexBar(proxy: ScrollViewProxy, availableHeight: CGFloat) -> AnyView? {
         // No index strip while selecting (Apple hides it in edit mode).
         guard !isSelecting else { return nil }
         let sort = playlist?.effectiveSort ?? .defaultOrder
@@ -234,7 +325,8 @@ struct LocalPlaylistDetailView: View {
         return AnyView(
             AlphabetIndexBar(
                 letters: strip,
-                presentLetters: AlphabetIndex.presentLetters(in: tracks, sort: sort)
+                presentLetters: AlphabetIndex.presentLetters(in: tracks, sort: sort),
+                availableHeight: availableHeight
             ) { letter in
                 guard let target = AlphabetIndex.firstTrack(in: tracks, sort: sort, letter: letter) else { return }
                 withAnimation(.easeInOut(duration: 0.2)) {
@@ -296,9 +388,12 @@ struct LocalPlaylistDetailView: View {
         displayedTracks.filter { selectedIDs.contains($0.id) }
     }
 
-    /// The bottom action bar as a native-style toolbar: four evenly
-    /// spaced icon-and-label actions; everything but 全选 waits for
-    /// a non-empty selection.
+    /// The bottom action bar as a floating Liquid Glass capsule —
+    /// the same glass treatment and whisper shadow as the pinned
+    /// search capsule above, floating with side margins where the
+    /// (now hidden) tab bar and mini player sat: four evenly spaced
+    /// icon-and-label actions; everything but 全选 waits for a
+    /// non-empty selection.
     private var batchBar: some View {
         HStack(spacing: 0) {
             batchAction(
@@ -328,9 +423,14 @@ struct LocalPlaylistDetailView: View {
                 exitSelection()
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 10)
-        .background(.bar)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .compatGlass(in: Capsule())
+        // Apple's floating bars sit on a whisper of a shadow — just
+        // enough to lift the capsule off rows scrolling underneath.
+        .shadow(color: .black.opacity(0.08), radius: 6, y: 1)
+        .padding(.horizontal, Theme.Layout.contentInset)
+        .padding(.vertical, 8)
     }
 
     private func batchAction(title: String, systemImage: String, isEnabled: Bool = true,
@@ -359,9 +459,8 @@ struct LocalPlaylistDetailView: View {
 
     private func header(_ playlist: LocalPlaylist) -> some View {
         HStack(spacing: 16) {
-            CachedAsyncImage(url: playlist.coverURL?.resizedImageURL(240), animated: false)
+            cover
                 .frame(width: 104, height: 104)
-                .background(Color.secondary.opacity(0.12))
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 6) {
                 Text(playlist.name)
@@ -415,6 +514,25 @@ struct LocalPlaylistDetailView: View {
             Spacer(minLength: 0)
         }
         .onPreferenceChange(PlaylistButtonsRowWidthKey.self) { buttonsRowWidth = $0 }
+    }
+
+    /// The header cover, mirroring 我喜欢的音乐's: the custom cover
+    /// or the first track's artwork when the playlist has one, and
+    /// the same placeholder tile (glyph on the accent wash) when it
+    /// has none.
+    @ViewBuilder
+    private var cover: some View {
+        if let coverURL = playlist?.coverURL {
+            CachedAsyncImage(url: coverURL.resizedImageURL(240), animated: false)
+                .frame(width: 104, height: 104)
+                .background(Color.secondary.opacity(0.12))
+        } else {
+            Image(systemName: "music.note")
+                .font(.system(size: 40))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 104, height: 104)
+                .background(Theme.accent.opacity(0.12))
+        }
     }
 
     /// 随机播放 rides the player's own shuffle machinery: turn shuffle

@@ -36,6 +36,32 @@ extension EnvironmentValues {
     }
 }
 
+/// Shared switch for the phone's bottom chrome (tab bar + mini
+/// player). A page that needs the full height — currently the two
+/// local collections' multi-select mode — sets `isBottomChromeHidden`
+/// while active and clears it on exit. The iOS 26 tab bar answers to
+/// the page-level `.toolbar(.hidden, for: .tabBar)` (see
+/// `hidesTabBarWhenActive`, which takes the bottom accessory with
+/// it); this flag drives the pre-26 custom chrome, which only the
+/// root window can hide. Playback is never touched — purely visual.
+final class ChromeVisibility: ObservableObject {
+    static let shared = ChromeVisibility()
+    @Published var isBottomChromeHidden = false
+}
+
+extension View {
+    /// Hides the native tab bar (and its bottom accessory, the mini
+    /// player) while `isActive` is true. iOS only; a no-op elsewhere.
+    @ViewBuilder
+    func hidesTabBarWhenActive(_ isActive: Bool) -> some View {
+        #if os(iOS)
+        toolbar(isActive ? .hidden : .visible, for: .tabBar)
+        #else
+        self
+        #endif
+    }
+}
+
 struct PlayerChromeModifier: ViewModifier {
     @EnvironmentObject private var player: PlayerService
     let geometry: MainColumnGeometry

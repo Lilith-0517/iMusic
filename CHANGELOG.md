@@ -7,6 +7,30 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.8.1 - 2026-12-04
+
+### Improved
+
+- **iOS**: The local playlist page now mirrors Liked Songs: its ••• menu leads with 编辑封面 through the same native cover alert （从相册选择 / 从文件选择 / 恢复默认封面）, renaming is its own 重命名歌单 alert instead of the old combined edit sheet, and a playlist without artwork gets the same placeholder cover tile as Liked Songs.
+- **iOS**: Multi-select's bottom actions now float in a Liquid Glass capsule in the same language as the pinned search capsule and the tab bar — no more opaque strip — and entering multi-select hides the mini player and the tab bar entirely until you exit; playback keeps playing.
+
+### Fixed
+
+- **iOS**: The A–Z index strip is now centered within the track-rows viewport (below the pinned search capsule, above the mini player) instead of floating above the list, and it tightens its letter pitch so the whole strip fits on smaller screens.
+- **iOS**: Liked Songs' 导入歌单 menu entry is reachable again (its state had lost the menu item and sheet), matching the playlist page; playlist import into a local playlist is verified end-to-end through the shared runner and store.
+
+---
+
+### 改进
+
+- **iOS**：本地歌单页与「我喜欢的音乐」统一：右上角菜单以「编辑封面」开头，走同样的原生封面弹窗（从相册选择 / 从文件选择 / 恢复默认封面），重命名改为独立的「重命名歌单」弹窗、不再用旧的合并编辑面板；歌单没有封面图时，页头显示与喜欢页一致的占位封面。
+- **iOS**：多选模式的底部操作改为悬浮的 Liquid Glass 胶囊，与搜索胶囊、标签栏同一套玻璃语言，不再是灰色不透明条；进入多选后迷你播放器与标签栏整体隐藏、退出恢复，播放不受影响。
+
+### 修复
+
+- **iOS**：A–Z 字母索引条改为在歌曲行区域内居中（搜索胶囊之下、迷你播放器之上），不再浮在列表上方；小屏幕上字母间距会自动收紧，整条完整显示。
+- **iOS**：「我喜欢的音乐」的「导入歌单」菜单项重新接通（此前状态残留但入口丢失），与歌单页一致；导入到本地歌单的完整链路（服务、匹配、入库）已核通。
+
 ## 1.8.0 - 2026-12-04
 
 ### Added

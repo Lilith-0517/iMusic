@@ -18,6 +18,7 @@ import UniformTypeIdentifiers
 /// 顺序播放 and 随机播放 — follows what is on screen.
 struct LocalLikedSongsView: View {
     @EnvironmentObject private var account: AccountStore
+    @ObservedObject private var chromeVisibility = ChromeVisibility.shared
     private let player = PlayerService.shared
     @State private var showImport = false
     @State private var showEdit = false
@@ -49,9 +50,11 @@ struct LocalLikedSongsView: View {
     }
 
     private var pageBody: some View {
-        // No scroll bar on this list, and the A–Z strip centers in the
-        // visible list region: ~195pt of header + pinned search above,
-        // ~130pt of mini player + tab bar below.
+        // No scroll bar on this list, and the A–Z strip centers in
+        // the track-rows viewport: 195pt of header + pinned search
+        // above; the bottom is the scroll frame's own edge (on iOS 26
+        // the tab view's safe area already ends it above the mini
+        // player — the 130 only serves the pre-26 floating chrome).
         TrackListScrollView(trackIDs: visibleTracks.map(\.id), pinnedAccessory: searchAccessory, indexOverlay: indexBar, hidesScrollIndicators: true, indexTopInset: 195, indexBottomInset: 130) {
             VStack(alignment: .leading, spacing: 20) {
                 // Apple's edit-mode pattern: entering multi-select
@@ -90,6 +93,18 @@ struct LocalLikedSongsView: View {
         .safeAreaInset(edge: .bottom) {
             if isSelecting { batchBar }
         }
+        // Multi-select owns the bottom of the screen: the tab bar
+        // and mini player hide (the iOS 26 accessory follows the tab
+        // bar; the pre-26 custom chrome follows ChromeVisibility),
+        // leaving only the floating action capsule. Playback itself
+        // is untouched.
+        .hidesTabBarWhenActive(isSelecting)
+        .onChange(of: isSelecting) { selecting in
+            chromeVisibility.isBottomChromeHidden = selecting
+        }
+        .onDisappear {
+            chromeVisibility.isBottomChromeHidden = false
+        }
         .navigationTitle(isSelecting ? "已选 \(selectedIDs.count) 首" : "我喜欢的音乐")
         .toolbar {
             if isSelecting {
@@ -104,6 +119,11 @@ struct LocalLikedSongsView: View {
                             showEdit = true
                         } label: {
                             Label("编辑封面", systemImage: "pencil")
+                        }
+                        Button {
+                            showImport = true
+                        } label: {
+                            Label("导入歌单", systemImage: "square.and.arrow.down")
                         }
                         Button {
                             isSelecting = true
@@ -151,6 +171,9 @@ struct LocalLikedSongsView: View {
                 }
                 photoItem = nil
             }
+        }
+        .sheet(isPresented: $showImport) {
+            PlaylistImportView(target: .likedSongs)
         }
         .sheet(isPresented: $showReorder) {
             LocalPlaylistReorderView(target: .likedSongs)
@@ -247,7 +270,7 @@ struct LocalLikedSongsView: View {
     /// The A–Z index bar for alphabetical sorts (title / artist /
     /// album), rendered by the scroll scaffold along the list's
     /// trailing edge; nil for every other sort, which hides the bar.
-    private func indexBar(proxy: ScrollViewProxy) -> AnyView? {
+    private func indexBar(proxy: ScrollViewProxy, availableHeight: CGFloat) -> AnyView? {
         // No index strip while selecting (Apple hides it in edit mode).
         guard !isSelecting else { return nil }
         let sort = account.localLikedEffectiveSort
@@ -256,7 +279,8 @@ struct LocalLikedSongsView: View {
         return AnyView(
             AlphabetIndexBar(
                 letters: strip,
-                presentLetters: AlphabetIndex.presentLetters(in: tracks, sort: sort)
+                presentLetters: AlphabetIndex.presentLetters(in: tracks, sort: sort),
+                availableHeight: availableHeight
             ) { letter in
                 guard let target = AlphabetIndex.firstTrack(in: tracks, sort: sort, letter: letter) else { return }
                 withAnimation(.easeInOut(duration: 0.2)) {
@@ -318,9 +342,12 @@ struct LocalLikedSongsView: View {
         displayedTracks.filter { selectedIDs.contains($0.id) }
     }
 
-    /// The bottom action bar as a native-style toolbar: four evenly
-    /// spaced icon-and-label actions; everything but 全选 waits for
-    /// a non-empty selection.
+    /// The bottom action bar as a floating Liquid Glass capsule —
+    /// the same glass treatment and whisper shadow as the pinned
+    /// search capsule above, floating with side margins where the
+    /// (now hidden) tab bar and mini player sat: four evenly spaced
+    /// icon-and-label actions; everything but 全选 waits for a
+    /// non-empty selection.
     private var batchBar: some View {
         HStack(spacing: 0) {
             batchAction(
@@ -350,9 +377,14 @@ struct LocalLikedSongsView: View {
                 exitSelection()
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 10)
-        .background(.bar)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .compatGlass(in: Capsule())
+        // Apple's floating bars sit on a whisper of a shadow — just
+        // enough to lift the capsule off rows scrolling underneath.
+        .shadow(color: .black.opacity(0.08), radius: 6, y: 1)
+        .padding(.horizontal, Theme.Layout.contentInset)
+        .padding(.vertical, 8)
     }
 
     private func batchAction(title: String, systemImage: String, isEnabled: Bool = true,

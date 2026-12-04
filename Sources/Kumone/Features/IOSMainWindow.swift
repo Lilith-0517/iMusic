@@ -11,6 +11,9 @@ public struct IOSMainWindow: View {
     @StateObject private var toasts = ToastCenter.shared
     @StateObject private var updater = IOSUpdater.shared
     @StateObject private var artworkStore = NowPlayingArtworkStore()
+    /// Observed so the legacy custom chrome below can hide itself
+    /// while a page (multi-select) asks for the full height.
+    @StateObject private var chromeVisibility = ChromeVisibility.shared
     @Namespace private var nowPlayingTransition
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.scenePhase) private var scenePhase
@@ -292,21 +295,28 @@ public struct IOSMainWindow: View {
                 page(.library) { tabStack(.library) { IOSLibraryView(showLogin: $showLogin) } }
             }
 
-            VStack(spacing: 8) {
-                if player.hasCurrentTrack {
-                    IOSMiniPlayerBar(presentation: .legacyOverlay)
-                        .nowPlayingTransitionSource(in: nowPlayingTransition)
-                        .padding(.horizontal, 12)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+            // A page in multi-select hides the whole bottom chrome
+            // (see ChromeVisibility); only its own action capsule
+            // stays. Playback itself keeps playing.
+            if !chromeVisibility.isBottomChromeHidden {
+                VStack(spacing: 8) {
+                    if player.hasCurrentTrack {
+                        IOSMiniPlayerBar(presentation: .legacyOverlay)
+                            .nowPlayingTransitionSource(in: nowPlayingTransition)
+                            .padding(.horizontal, 12)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
 
-                GlassTabBar(items: Self.tabItems, selection: $selectedTab) { tab in
-                    popToRoot(tab)
+                    GlassTabBar(items: Self.tabItems, selection: $selectedTab) { tab in
+                        popToRoot(tab)
+                    }
                 }
+                .padding(.bottom, 6)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            .padding(.bottom, 6)
         }
         .animation(AppAnimation.standard, value: player.hasCurrentTrack)
+        .animation(AppAnimation.standard, value: chromeVisibility.isBottomChromeHidden)
     }
 
     private func popToRoot(_ tab: IOSTab) {

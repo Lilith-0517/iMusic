@@ -15,17 +15,25 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
     var pinnedAccessory: AnyView? = nil
     /// Optional trailing-edge overlay for the iOS list (e.g. an A–Z
     /// index bar), built with the scroll view's proxy so it can jump
-    /// the list. Ignored on macOS.
-    var indexOverlay: ((ScrollViewProxy) -> AnyView?)? = nil
+    /// the list. The second argument is the height of the track-rows
+    /// viewport the overlay is centered in (see the insets below), so
+    /// the strip can tighten to fit it. Ignored on macOS.
+    var indexOverlay: ((ScrollViewProxy, CGFloat) -> AnyView?)? = nil
     /// Hide the scroll indicators on iOS. Off by default so pages
     /// that want the system scroll bar keep it; the local playlist
     /// and Liked Songs pages opt in.
     var hidesScrollIndicators: Bool = false
-    /// Insets narrowing the region the index overlay is centered in
-    /// on iOS: the strip's middle should align with the *visible
-    /// list area* (below the page's header block and pinned search
-    /// capsule, above the mini player / tab bar), not with the raw
-    /// scroll frame. Only used when `indexOverlay` renders content.
+    /// Insets delimiting the *track-rows viewport* the index overlay
+    /// is centered in on iOS: the strip's middle aligns with the area
+    /// the song rows actually occupy — from just below the page's
+    /// header block + pinned search capsule down to just above the
+    /// mini player — not with the raw scroll frame. The top inset is
+    /// that header + capsule height. The bottom inset only applies
+    /// before iOS 26, where the floating chrome overlays the scroll
+    /// frame; on iOS 26 the tab view's bottom accessory already ends
+    /// the frame above the mini player (see
+    /// `effectiveIndexBottomInset`). Only used when `indexOverlay`
+    /// renders content.
     var indexTopInset: CGFloat = 0
     var indexBottomInset: CGFloat = 0
     var style: TrackRowStyle = .full
@@ -33,6 +41,23 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
     @ViewBuilder var header: () -> Header
     @ViewBuilder var rows: (TrackListView.Layout) -> Rows
     @ViewBuilder var footer: () -> Footer
+
+    /// The index region's bottom inset in effect. On iOS 26 the tab
+    /// view's bottom accessory (the mini player) and the tab bar
+    /// already consume the safe area below the scroll frame, so the
+    /// rows viewport runs to the frame's bottom edge, less the
+    /// breathing margin — counting the chrome a second time here is
+    /// what used to push the strip too high. Before iOS 26 the
+    /// floating chrome overlays the frame, so the caller's inset
+    /// (the chrome clearance) applies as-is.
+    private var effectiveIndexBottomInset: CGFloat {
+        #if os(iOS)
+        if #available(iOS 26.0, *) {
+            return Theme.Layout.scrollBreathingMargin
+        }
+        #endif
+        return indexBottomInset
+    }
 
     /// The macOS table header: the page header with the accessory
     /// stacked underneath it when one is supplied.
@@ -85,20 +110,33 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
             .background(Platform.windowBackgroundColor)
             .scrollIndicators(hidesScrollIndicators ? .hidden : .automatic)
             .overlay(alignment: .trailing) {
-                if let indexOverlay, let indexView = indexOverlay(proxy) {
-                    // Center the strip within the visible list region
-                    // delimited by the caller's insets, instead of
-                    // pinning it to the top of the scroll frame. The
-                    // spacers don't hit-test, so row touches along the
-                    // trailing edge still land on the rows except on
-                    // the strip itself.
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        indexView
-                        Spacer(minLength: 0)
+                if let indexOverlay {
+                    GeometryReader { geometry in
+                        // The track-rows viewport: from just below
+                        // the header + pinned search capsule to just
+                        // above the mini player. Fixed spacers hold
+                        // those two zones and the flexible pair
+                        // centers the strip between them; the strip
+                        // itself is told the region's height so it
+                        // can tighten to fit. The spacers don't
+                        // hit-test, so row touches along the trailing
+                        // edge still land on the rows except on the
+                        // strip itself.
+                        let regionHeight = max(
+                            geometry.size.height - indexTopInset - effectiveIndexBottomInset, 0)
+                        if let indexView = indexOverlay(proxy, regionHeight) {
+                            VStack(spacing: 0) {
+                                Spacer()
+                                    .frame(height: indexTopInset)
+                                Spacer(minLength: 0)
+                                indexView
+                                Spacer(minLength: 0)
+                                Spacer()
+                                    .frame(height: effectiveIndexBottomInset)
+                            }
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                        }
                     }
-                    .padding(.top, indexTopInset)
-                    .padding(.bottom, indexBottomInset)
                 }
             }
         }
@@ -115,16 +153,31 @@ struct AlphabetIndexBar: View {
     let letters: [String]
     /// Letters that have at least one entry.
     let presentLetters: Set<String>
+    /// Height of the region the strip is centered in. When the full
+    /// strip at the default pitch would overflow that region (small
+    /// screens), the letter pitch and font tighten so the whole
+    /// strip fits inside it, still centered.
+    var availableHeight: CGFloat = .infinity
     let onSelect: (String) -> Void
 
     @State private var scrubbedLetter: String?
-    private let rowHeight: CGFloat = 13.5
+    private static let defaultRowHeight: CGFloat = 13.5
+
+    private var rowHeight: CGFloat {
+        guard availableHeight.isFinite, !letters.isEmpty else { return Self.defaultRowHeight }
+        return min(Self.defaultRowHeight,
+                   max(availableHeight / CGFloat(letters.count), 6))
+    }
+
+    private var fontSize: CGFloat {
+        min(10, rowHeight * 0.75)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(letters, id: \.self) { letter in
                 Text(letter)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: fontSize, weight: .semibold))
                     .foregroundStyle(presentLetters.contains(letter)
                                      ? Theme.accent : Theme.accent.opacity(0.3))
                     .frame(width: 16, height: rowHeight)
