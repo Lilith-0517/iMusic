@@ -7,6 +7,44 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.3 - 2026-12-04
+
+### Added
+
+- **iOS**: Drag-to-select in multi-select on the local playlist, 「喜欢」 and downloads pages: press and drag vertically across rows and every row the finger crosses adopts the state of the row the drag started on (selecting or deselecting), reversing included, while single taps keep toggling individual rows.
+
+### Fixed
+
+- **iOS**: The mini player now hides during multi-select however the collection page is presented (tab push, modal sheet, any host): the tab view's bottom accessory and the sidebar player bar answer to the same ChromeVisibility flag at their own source instead of relying on a toolbar in the page's own stack, which sheet presentations bypassed.
+
+### Improved
+
+- **iOS**: One shared 编辑 popup for the local playlist and 「喜欢」 pages: cover and name live in a single popup sheet (the native cover chooser runs from it); a playlist's name can be edited, while 「喜欢」's name is shown locked. Both pages' ••• menus now read identically: 编辑 / 导入歌单 / 多选管理 (plus 删除歌单 on playlists).
+- **iOS**: The 导入歌单 sheet is now a popup in the same presentation family as the 编辑 popup (medium detent first, drag indicator) instead of a full-height page.
+- **iOS**: The import progress capsule now lives on the target collection's page only — it no longer floats over other pages; the running progress and the finished summary (with the 未找到 list) wait on that page until dismissed.
+- **iOS**: The multi-select bottom actions are separate floating round Liquid Glass buttons (iOS Mail's edit-mode pattern) instead of one connected capsule bar.
+- The liked collection is now called 「喜欢」 everywhere it is shown (its page, the 我的 tab, the playlist picker, import and transfer messages, CarPlay, the sidebar). Stored data and the backup format are unchanged.
+- Track lists now draw a hairline separator between rows, inset to the title text's leading edge in Apple Mail style; a selected row drops its separator so the line never crosses the selection tint.
+
+---
+
+### 新增
+
+- **iOS**：本地歌单、「喜欢」与下载页面的多选支持长按拖动连选：按住上下滑动，手指经过的每一行都跟随起始行的状态（未选变选中、已选变取消），反向滑回也会恢复；单击仍然逐行切换。
+
+### 修复
+
+- **iOS**：多选时迷你播放条现在无论歌单页以何种方式打开（标签页内跳转、弹窗 sheet、任何宿主）都会隐藏：标签视图的底部附件与侧边栏界面的播放条直接响应同一个 ChromeVisibility 开关，不再依赖页面自身导航栈里的工具栏设置（弹窗打开时会被绕过）。
+
+### 改进
+
+- **iOS**：本地歌单与「喜欢」共用一个「编辑」弹窗：封面与名称归入同一个弹窗（封面仍走原生选择流程）；歌单名称可改，「喜欢」的名称锁定显示、不可修改。两页右上角菜单构成完全一致：编辑 / 导入歌单 / 多选管理（歌单页另有删除歌单）。
+- **iOS**：「导入歌单」改为与「编辑」同款的弹窗呈现（先中档高度、带拖动指示条），不再是整页打开。
+- **iOS**：导入进度胶囊只出现在目标歌单自己的页面上，不再悬浮到其他页面；进行中的进度与完成后的汇总（带「未找到」列表）都会在该页等到被关闭为止。
+- **iOS**：多选底部操作改为分开的圆形 Liquid Glass 悬浮按钮（苹果邮件编辑模式的做法），不再连成一条。
+- 喜欢收藏的名称在所有显示处统一改为「喜欢」（其页面、「我的」页、歌单选择弹窗、导入与移动/复制提示、CarPlay、侧边栏）；本地数据与备份格式不变。
+- 歌曲列表在行与行之间加上发丝分隔线，按苹果邮件的方式缩进到标题文字的左边缘；被选中的行不画分隔线，避免线条穿过选中底色。
+
 ## 1.9.2 - 2026-12-04
 
 ### Fixed

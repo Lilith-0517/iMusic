@@ -83,14 +83,14 @@ struct PlaylistPickerSheet: View {
 
     private var likedRow: some View {
         Button {
-            transfer(to: .likedSongs, targetName: String(localized: "我喜欢的音乐"))
+            transfer(to: .likedSongs, targetName: String(localized: "喜欢"))
         } label: {
             HStack(spacing: 12) {
                 likedCover
                     .frame(width: 44, height: 44)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("我喜欢的音乐")
+                    Text("喜欢")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(.primary)
                         .lineLimit(1)

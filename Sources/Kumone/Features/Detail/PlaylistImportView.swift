@@ -32,6 +32,14 @@ struct PlaylistImportView: View {
                     }
                 }
         }
+        // A popup, not a full-height page: the same presentation
+        // family as the 编辑 popup and the playlist picker (medium
+        // detent first, drag indicator shown), so the collection
+        // pages' popups all feel like one set.
+        #if os(iOS)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        #endif
         .alert("已开始导入", isPresented: $showStartedAlert) {
             Button("知道了") {
                 dismiss()
@@ -201,7 +209,7 @@ final class PlaylistImportModel: ObservableObject {
             case .playlist(let playlistID):
                 targetName = account.localPlaylist(id: playlistID)?.name ?? String(localized: "歌单")
             case .likedSongs:
-                targetName = String(localized: "我喜欢的音乐")
+                targetName = String(localized: "喜欢")
             }
             if PlaylistImportManager.shared.start(
                 target: target,

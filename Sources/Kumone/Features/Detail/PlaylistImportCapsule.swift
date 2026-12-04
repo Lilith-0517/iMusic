@@ -1,26 +1,35 @@
 import SwiftUI
 
 /// The floating Liquid Glass capsule that tracks a background
-/// playlist import, hosted above the mini player at the app root so
-/// it stays visible wherever she goes. While the import runs it
-/// shows the target, the processed / total count, and a thin
-/// progress bar; when the import finishes it switches to the result
-/// summary, with the failed songs one tap away in
+/// playlist import. It lives on the **target collection's page
+/// only** — each of the two collection pages renders it for its own
+/// collection, and it renders nothing while the manager's active
+/// (or finished-but-undismissed) job targets any other collection,
+/// so import UI never floats over unrelated pages. While the
+/// import runs it shows the target, the processed / total count,
+/// and a thin progress bar; when the import finishes it switches
+/// to the result summary, which stays on the target page until
+/// dismissed, with the failed songs one tap away in
 /// `PlaylistImportResultView`. Closing the finished capsule clears
 /// the manager back to idle.
 struct PlaylistImportCapsule: View {
+    /// The collection whose page is hosting this capsule.
+    let target: LocalCollectionTarget
+
     @ObservedObject private var manager = PlaylistImportManager.shared
     @State private var showResult = false
 
     var body: some View {
         Group {
-            switch manager.phase {
-            case .idle:
-                EmptyView()
-            case .running:
-                runningCapsule
-            case .finished:
-                finishedCapsule
+            if manager.target == target {
+                switch manager.phase {
+                case .idle:
+                    EmptyView()
+                case .running:
+                    runningCapsule
+                case .finished:
+                    finishedCapsule
+                }
             }
         }
         .sheet(isPresented: $showResult) {

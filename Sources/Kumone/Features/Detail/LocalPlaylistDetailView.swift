@@ -1,6 +1,4 @@
-import PhotosUI
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// A playlist stored only on this device (see `LocalLibrary`). Same page
 /// scaffold as the online detail view, but the tracks come from
@@ -17,17 +15,11 @@ struct LocalPlaylistDetailView: View {
     @EnvironmentObject private var account: AccountStore
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var chromeVisibility = ChromeVisibility.shared
+    @ObservedObject private var importManager = PlaylistImportManager.shared
     private let player = PlayerService.shared
-    @State private var showRename = false
-    @State private var renameText = ""
     @State private var showDeleteConfirm = false
     @State private var showImport = false
-    @State private var showCoverEdit = false
-    /// Cover-alert follow-ups: the alert's buttons set these to chain
-    /// into the photo / file pickers once the alert has dismissed.
-    @State private var photoItem: PhotosPickerItem?
-    @State private var showPhotoPicker = false
-    @State private var showFilePicker = false
+    @State private var showEdit = false
     @State private var showReorder = false
     @State private var searchText = ""
     @State private var isSelecting = false
@@ -49,10 +41,6 @@ struct LocalPlaylistDetailView: View {
     }
 
     var body: some View {
-        coverFilePicker(content: pageBody)
-    }
-
-    private var pageBody: some View {
         // No scroll bar on this list, and the A–Z strip centers in
         // the track-rows viewport: 195pt of header + pinned search
         // above; the bottom is the scroll frame's own edge (on iOS 26
@@ -102,14 +90,25 @@ struct LocalPlaylistDetailView: View {
             PlayerClearanceSpacer()
         }
         .animation(.easeInOut(duration: 0.25), value: isSelecting)
+        .animation(.easeInOut(duration: 0.25), value: importManager.phase)
         .safeAreaInset(edge: .bottom) {
-            if isSelecting { batchBar }
+            if isSelecting {
+                selectActionBar
+            } else if importManager.target == .playlist(playlistID), importManager.phase != .idle {
+                // A background import into this playlist reports
+                // here, on its own page — nowhere else in the app.
+                PlaylistImportCapsule(target: .playlist(playlistID))
+                    .padding(.horizontal, Theme.Layout.contentInset)
+                    .padding(.vertical, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         // Multi-select owns the bottom of the screen: the tab bar
-        // and mini player hide (the iOS 26 accessory follows the tab
-        // bar; the pre-26 custom chrome follows ChromeVisibility),
-        // leaving only the floating action capsule. Playback itself
-        // is untouched.
+        // and mini player hide — ChromeVisibility drives every
+        // chrome host (the iOS 26 accessory, the pre-26 custom
+        // chrome, the sidebar player bar), so they hide however
+        // this page is presented — leaving only the floating action
+        // buttons. Playback itself is untouched.
         .hidesTabBarWhenActive(isSelecting)
         .onChange(of: isSelecting) { selecting in
             chromeVisibility.isBottomChromeHidden = selecting
@@ -129,20 +128,14 @@ struct LocalPlaylistDetailView: View {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
                             Button {
-                                showCoverEdit = true
+                                showEdit = true
                             } label: {
-                                Label("编辑封面", systemImage: "pencil")
+                                Label("编辑", systemImage: "pencil")
                             }
                             Button {
                                 showImport = true
                             } label: {
                                 Label("导入歌单", systemImage: "square.and.arrow.down")
-                            }
-                            Button {
-                                renameText = playlist?.name ?? ""
-                                showRename = true
-                            } label: {
-                                Label("重命名歌单", systemImage: "textformat")
                             }
                             Button {
                                 isSelecting = true
@@ -169,14 +162,10 @@ struct LocalPlaylistDetailView: View {
                 }
             }
         }
-        .alert("重命名歌单", isPresented: $showRename) {
-            TextField("歌单名称", text: $renameText)
-            Button("保存") {
-                let name = renameText.trimmingCharacters(in: .whitespaces)
-                guard !name.isEmpty else { return }
-                account.renameLocalPlaylist(id: playlistID, name: name)
-            }
-            Button("取消", role: .cancel) {}
+        // The one 编辑 popup, shared with 「喜欢」: cover and name
+        // together — here both can change.
+        .sheet(isPresented: $showEdit) {
+            LocalCollectionEditView(target: .playlist(playlistID))
         }
         .confirmationDialog("删除歌单", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
             Button("删除", role: .destructive) {
@@ -187,36 +176,6 @@ struct LocalPlaylistDetailView: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text("删除后无法恢复")
-        }
-        // The cover editor is the system-native alert, exactly as
-        // on 我喜欢的音乐： on iOS 26 it carries the native Liquid
-        // Glass material and the native pop/spring animation. Its
-        // buttons chain into the photo picker below and the file
-        // picker in `coverFilePicker`.
-        .alert("封面", isPresented: $showCoverEdit) {
-            Button("从相册选择") { showPhotoPicker = true }
-            Button("从文件选择") { showFilePicker = true }
-            if playlist?.customCoverFileName != nil {
-                Button("恢复默认封面") {
-                    account.removeLocalPlaylistCover(id: playlistID)
-                    ToastCenter.shared.show(String(localized: "已恢复为默认封面"))
-                }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text(playlist?.customCoverFileName != nil ? "当前：自定义封面" : "当前：默认封面")
-        }
-        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
-        .onChange(of: photoItem) { item in
-            guard let item else { return }
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self) {
-                    applyCover(data)
-                } else {
-                    ToastCenter.shared.show(String(localized: "图片读取失败"))
-                }
-                photoItem = nil
-            }
         }
         .sheet(isPresented: $showImport) {
             PlaylistImportView(target: .playlist(playlistID))
@@ -235,44 +194,6 @@ struct LocalPlaylistDetailView: View {
             if isSelecting {
                 selectedIDs.formIntersection(Set(displayedTracks.map(\.id)))
             }
-        }
-    }
-
-    // MARK: Cover picking
-
-    /// Presents the file picker the same way the liked collection's
-    /// cover editor does: a real `UIDocumentPickerViewController` on
-    /// iOS, `.fileImporter` on macOS.
-    @ViewBuilder
-    private func coverFilePicker<Content: View>(content: Content) -> some View {
-        #if os(iOS)
-        content.sheet(isPresented: $showFilePicker) {
-            ImageDocumentPicker { url in
-                if let data = try? Data(contentsOf: url) {
-                    applyCover(data)
-                } else {
-                    ToastCenter.shared.show(String(localized: "图片读取失败"))
-                }
-            }
-            .ignoresSafeArea()
-        }
-        #else
-        content.fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.image]) { result in
-            if case .success(let url) = result,
-               let data = try? Data(contentsOf: url) {
-                applyCover(data)
-            } else if case .failure = result {
-                ToastCenter.shared.show(String(localized: "图片读取失败"))
-            }
-        }
-        #endif
-    }
-
-    private func applyCover(_ data: Data) {
-        if account.setLocalPlaylistCover(id: playlistID, imageData: data) {
-            ToastCenter.shared.show(String(localized: "封面已更新"))
-        } else {
-            ToastCenter.shared.show(String(localized: "这张图片无法使用"))
         }
     }
 
@@ -388,66 +309,65 @@ struct LocalPlaylistDetailView: View {
         displayedTracks.filter { selectedIDs.contains($0.id) }
     }
 
-    /// The bottom action bar as a floating Liquid Glass capsule —
-    /// the same glass treatment and whisper shadow as the pinned
-    /// search capsule above, floating with side margins where the
-    /// (now hidden) tab bar and mini player sat: four evenly spaced
-    /// icon-and-label actions; everything but 全选 waits for a
-    /// non-empty selection.
-    private var batchBar: some View {
+    /// Whether every visible track is currently selected.
+    private var allSelected: Bool {
+        !visibleTracks.isEmpty && selectedIDs.count == visibleTracks.count
+    }
+
+    /// The bottom actions as separate floating round Liquid Glass
+    /// buttons — iOS Mail's edit-mode pattern: one glass circle per
+    /// action, spread across the bottom where the (now hidden) tab
+    /// bar and mini player sat, not one connected bar. Icon-only;
+    /// the names live in the accessibility labels. Everything but
+    /// 全选 waits for a non-empty selection.
+    private var selectActionBar: some View {
         HStack(spacing: 0) {
-            batchAction(
-                title: selectedIDs.count == visibleTracks.count && !visibleTracks.isEmpty
-                    ? "取消全选" : "全选",
-                systemImage: "checkmark.circle"
+            roundAction(
+                systemImage: allSelected ? "checkmark.circle.fill" : "checkmark.circle",
+                accessibilityLabel: allSelected ? "取消全选" : "全选"
             ) {
-                if selectedIDs.count == visibleTracks.count {
+                if allSelected {
                     selectedIDs.removeAll()
                 } else {
                     selectedIDs = Set(visibleTracks.map(\.id))
                 }
             }
             Spacer()
-            batchAction(title: "移动", systemImage: "folder", isEnabled: !selectedIDs.isEmpty) {
+            roundAction(systemImage: "folder", accessibilityLabel: "移动", isEnabled: !selectedIDs.isEmpty) {
                 transferMode = .move
             }
             Spacer()
-            batchAction(title: "复制", systemImage: "doc.on.doc", isEnabled: !selectedIDs.isEmpty) {
+            roundAction(systemImage: "doc.on.doc", accessibilityLabel: "复制", isEnabled: !selectedIDs.isEmpty) {
                 transferMode = .copy
             }
             Spacer()
-            batchAction(title: "移出歌单", systemImage: "trash", isEnabled: !selectedIDs.isEmpty, isDestructive: true) {
+            roundAction(systemImage: "trash", accessibilityLabel: "移出歌单", isEnabled: !selectedIDs.isEmpty, isDestructive: true) {
                 let count = selectedIDs.count
                 account.removeTracks(withIDs: selectedIDs, fromLocalPlaylist: playlistID)
                 ToastCenter.shared.show(String(localized: "已移出 \(count) 首"))
                 exitSelection()
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .compatGlass(in: Capsule())
-        // Apple's floating bars sit on a whisper of a shadow — just
-        // enough to lift the capsule off rows scrolling underneath.
-        .shadow(color: .black.opacity(0.08), radius: 6, y: 1)
-        .padding(.horizontal, Theme.Layout.contentInset)
+        .padding(.horizontal, 28)
         .padding(.vertical, 8)
     }
 
-    private func batchAction(title: String, systemImage: String, isEnabled: Bool = true,
+    private func roundAction(systemImage: String, accessibilityLabel: String, isEnabled: Bool = true,
                              isDestructive: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 17))
-                Text(title)
-                    .font(.system(size: 10.5))
-                    .lineLimit(1)
-            }
-            .frame(minWidth: 56)
-            .foregroundStyle(isDestructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+            Image(systemName: systemImage)
+                .font(.system(size: 20))
+                .foregroundStyle(isDestructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+                .frame(width: 54, height: 54)
+                .compatGlass(in: Circle())
+                // Apple's floating buttons sit on a whisper of a
+                // shadow — just enough to lift them off the rows.
+                .shadow(color: .black.opacity(0.08), radius: 6, y: 1)
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.45)
+        .accessibilityLabel(accessibilityLabel)
     }
 
     private func exitSelection() {

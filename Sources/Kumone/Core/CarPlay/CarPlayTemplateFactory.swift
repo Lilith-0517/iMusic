@@ -293,7 +293,7 @@ enum CarPlayLibraryEntry {
 
     var title: String {
         switch self {
-        case .liked: return String(localized: "我喜欢的音乐")
+        case .liked: return String(localized: "喜欢")
         case .daily: return String(localized: "每日推荐")
         case .recents: return String(localized: "最近播放")
         case .cloud: return String(localized: "音乐云盘")

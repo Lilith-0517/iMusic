@@ -36,14 +36,19 @@ extension EnvironmentValues {
     }
 }
 
-/// Shared switch for the phone's bottom chrome (tab bar + mini
+/// Shared switch for the app's bottom chrome (tab bar + mini
 /// player). A page that needs the full height — currently the two
 /// local collections' multi-select mode — sets `isBottomChromeHidden`
-/// while active and clears it on exit. The iOS 26 tab bar answers to
-/// the page-level `.toolbar(.hidden, for: .tabBar)` (see
-/// `hidesTabBarWhenActive`, which takes the bottom accessory with
-/// it); this flag drives the pre-26 custom chrome, which only the
-/// root window can hide. Playback is never touched — purely visual.
+/// while active and clears it on exit. Every chrome host answers to
+/// the flag at its own source, so the mini player hides no matter
+/// how the requesting page is presented (tab push, modal sheet, any
+/// host): the iOS 26 tab view drops its bottom accessory (see
+/// `MiniPlayerAccessoryModifier` in the iOS main window), the pre-26
+/// custom chrome hides its whole stack, and the sidebar interface's
+/// player bar (see `PlayerChromeModifier`) hides too. The tab bar
+/// itself additionally answers to the page-level
+/// `.toolbar(.hidden, for: .tabBar)` (see `hidesTabBarWhenActive`).
+/// Playback is never touched — purely visual.
 final class ChromeVisibility: ObservableObject {
     static let shared = ChromeVisibility()
     @Published var isBottomChromeHidden = false
@@ -64,12 +69,17 @@ extension View {
 
 struct PlayerChromeModifier: ViewModifier {
     @EnvironmentObject private var player: PlayerService
+    @ObservedObject private var chromeVisibility = ChromeVisibility.shared
     let geometry: MainColumnGeometry
 
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .bottomTrailing) {
-                MainColumnPlayerBar(geometry: geometry)
+                // Hidden while a page (multi-select) claims the
+                // bottom of the screen — see ChromeVisibility.
+                if !chromeVisibility.isBottomChromeHidden {
+                    MainColumnPlayerBar(geometry: geometry)
+                }
             }
             .overlay(alignment: .trailing) {
                 rightPanel

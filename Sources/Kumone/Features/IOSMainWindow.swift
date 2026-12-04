@@ -125,21 +125,8 @@ public struct IOSMainWindow: View {
                 }
                 .padding(.top, 8)
             }
-            // The background-import capsule floats above the bottom
-            // chrome — tab bar plus, while something is playing, the
-            // mini player — in both phone tab interfaces. On iPad the
-            // embedded MainWindow hosts its own capsule overlay.
-            .overlay(alignment: .bottom) {
-                if UIDevice.current.userInterfaceIdiom == .phone {
-                    PlaylistImportCapsule()
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, player.hasCurrentTrack ? 126 : 72)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
             .animation(.spring(duration: 0.3), value: toasts.current)
             .animation(.spring(duration: 0.35), value: player.hasCurrentTrack)
-            .animation(.spring(duration: 0.3), value: importManager.phase)
     }
 
     @ViewBuilder
@@ -268,11 +255,19 @@ public struct IOSMainWindow: View {
             // the screen centre (#57); not applying it when idle keeps the empty
             // accessory platter gone (#35).
             .modifier(MiniPlayerAccessoryModifier(
-                isActive: player.hasCurrentTrack,
+                // The accessory answers to ChromeVisibility at its
+                // source, not only to the tab bar's visibility: a
+                // page in multi-select hides the mini player no
+                // matter how it is hosted (tab push, modal sheet,
+                // any other presentation), because the flag removes
+                // the accessory itself rather than asking a toolbar
+                // in some stack to hide it.
+                isActive: player.hasCurrentTrack && !chromeVisibility.isBottomChromeHidden,
                 transitionNamespace: nowPlayingTransition,
                 colorScheme: resolvedColorScheme
             ))
             .animation(AppAnimation.standard, value: player.hasCurrentTrack)
+            .animation(AppAnimation.standard, value: chromeVisibility.isBottomChromeHidden)
     }
 
     @available(iOS 26.0, *)
@@ -709,12 +704,12 @@ struct IOSLibraryView: View {
                                 CachedAsyncImage(url: coverURL.resizedImageURL(80), animated: false)
                                     .frame(width: 32, height: 32)
                                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                Text("我喜欢的音乐")
+                                Text("喜欢")
                                     .font(.system(size: 14))
                                     .lineLimit(1)
                             }
                         } else {
-                            Label("我喜欢的音乐", systemImage: "heart.fill")
+                            Label("喜欢", systemImage: "heart.fill")
                                 .foregroundStyle(Theme.accent)
                         }
                     }
@@ -762,7 +757,7 @@ struct IOSLibraryView: View {
                 Section("我的音乐") {
                     if let liked = account.likedSongsPlaylist {
                         NavigationLink(value: Destination.playlist(liked.id)) {
-                            Label("我喜欢的音乐", systemImage: "heart.fill")
+                            Label("喜欢", systemImage: "heart.fill")
                                 .foregroundStyle(Theme.accent)
                         }
                     }

@@ -29,7 +29,7 @@ struct BackupRestoreView: View {
             } header: {
                 Text("备份")
             } footer: {
-                Text("生成一个 JSON 备份文件，包含所选内容。歌单包含全部本地歌单与「我喜欢的音乐」，含歌曲信息和自定义封面；LX 音源脚本本身不在备份内。")
+                Text("生成一个 JSON 备份文件，包含所选内容。歌单包含全部本地歌单与「喜欢」，含歌曲信息和自定义封面；LX 音源脚本本身不在备份内。")
             }
 
             Section {

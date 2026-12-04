@@ -635,12 +635,38 @@ struct TrackListView: View {
     // Playback state belongs to TrackRow; the list only starts playback.
     private let player = PlayerService.shared
     @EnvironmentObject private var account: AccountStore
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    /// Row frames in the selection coordinate space, reported by the
+    /// rows themselves while selecting; the drag-select sweep hit
+    /// tests against them.
+    @State private var rowFrames: [Int: CGRect] = [:]
+    /// The row the current drag-select sweep started on, and the
+    /// state it imposes on every row it crosses.
+    @State private var dragAnchorIndex: Int?
+    @State private var dragTargetSelected = true
+    /// Pre-drag selection state of every row the sweep has touched,
+    /// so rows the finger retreats from are restored, not left set.
+    @State private var dragOriginalStates: [Int: Bool] = [:]
+
+    private static let selectionCoordinateSpace = "kumone.trackListSelection"
 
     @ViewBuilder
     var body: some View {
         switch layout {
         case .stack:
-            LazyVStack(spacing: rowSpacing) { rows(in: tracks.indices) }
+            if selection == nil {
+                LazyVStack(spacing: rowSpacing) { rows(in: tracks.indices) }
+            } else {
+                LazyVStack(spacing: rowSpacing) { rows(in: tracks.indices) }
+                    .coordinateSpace(name: Self.selectionCoordinateSpace)
+                    .onPreferenceChange(TrackRowFramePreferenceKey.self) { frames in
+                        rowFrames = frames
+                    }
+                    .simultaneousGesture(dragSelectGesture)
+            }
         #if os(macOS)
         case .singleRow(let index):
             // The native table already provides one reusable cell. A keyed
@@ -648,6 +674,129 @@ struct TrackListView: View {
             row(at: index)
         #endif
         }
+    }
+
+    private var isStackLayout: Bool {
+        switch layout {
+        case .stack:
+            return true
+        #if os(macOS)
+        case .singleRow:
+            return false
+        #endif
+        }
+    }
+
+    // MARK: Separators
+
+    private var separatorColor: Color {
+        #if os(iOS)
+        return Color(uiColor: .separator)
+        #elseif os(macOS)
+        return Color(nsColor: .separatorColor)
+        #else
+        return Color.primary.opacity(0.12)
+        #endif
+    }
+
+    private var isCompactRowLayout: Bool {
+        #if os(iOS)
+        return LayoutSizeClass.isCompact(horizontal: horizontalSizeClass, vertical: verticalSizeClass,
+                                         fallback: UIDevice.current.userInterfaceIdiom == .phone)
+        #else
+        return false
+        #endif
+    }
+
+    /// Where a row's title text starts, mirroring `TrackRow`'s own
+    /// layout math (its horizontal padding, then the index column
+    /// and artwork where they show). The hairline separator starts
+    /// there — Apple Mail style — not at the row's edge; while
+    /// selecting, the selection circle pushes it further right.
+    private func separatorLeadingInset(selectionActive: Bool) -> CGFloat {
+        var inset: CGFloat = 10
+        if selectionActive { inset += 26 }
+        switch style {
+        case .albumTrack:
+            inset += 28 + 12
+        case .full, .compact:
+            if isCompactRowLayout {
+                inset += 48 + 12
+            } else {
+                inset += 28 + 12 + 42 + 12
+            }
+        }
+        return inset
+    }
+
+    // MARK: Drag select
+
+    /// The multi-select sweep (Apple's edit-mode standard): press
+    /// and drag vertically and every row the finger crosses adopts
+    /// the state implied by the row the drag started on — selected
+    /// if it started unselected, deselected if it started selected
+    /// — including when the drag reverses back over rows it already
+    /// crossed. It runs simultaneously with scrolling, and because
+    /// both the row frames and the touch location live in the
+    /// scroll content's own coordinate space, the sweep extends
+    /// naturally as the list scrolls under a held finger.
+    private var dragSelectGesture: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .named(Self.selectionCoordinateSpace))
+            .onChanged { value in
+                updateDragSelection(startY: value.startLocation.y, currentY: value.location.y)
+            }
+            .onEnded { _ in
+                dragAnchorIndex = nil
+                dragOriginalStates = [:]
+            }
+    }
+
+    private func updateDragSelection(startY: CGFloat, currentY: CGFloat) {
+        guard let selection else { return }
+        if dragAnchorIndex == nil {
+            guard let anchor = rowIndex(atY: startY) else { return }
+            dragAnchorIndex = anchor
+            dragTargetSelected = !selection.wrappedValue.contains(tracks[anchor].id)
+            dragOriginalStates = [:]
+        }
+        guard let anchor = dragAnchorIndex, let current = rowIndex(atY: currentY) else { return }
+        let lower = min(anchor, current)
+        let upper = max(anchor, current)
+        var updated = selection.wrappedValue
+        // Rows swept earlier in this drag but now outside the range
+        // go back to the state they had before the drag touched them.
+        for (trackID, wasSelected) in dragOriginalStates {
+            guard let index = tracks.firstIndex(where: { track in track.id == trackID }) else { continue }
+            guard index < lower || index > upper else { continue }
+            if wasSelected { updated.insert(trackID) } else { updated.remove(trackID) }
+        }
+        for index in lower...upper {
+            let trackID = tracks[index].id
+            if dragOriginalStates[trackID] == nil {
+                dragOriginalStates[trackID] = updated.contains(trackID)
+            }
+            if dragTargetSelected { updated.insert(trackID) } else { updated.remove(trackID) }
+        }
+        if updated != selection.wrappedValue {
+            selection.wrappedValue = updated
+        }
+    }
+
+    /// The row under a y position in the selection coordinate space;
+    /// in the hairline gap between rows, the nearest row wins.
+    private func rowIndex(atY y: CGFloat) -> Int? {
+        var bestIndex: Int?
+        var bestDistance = CGFloat.greatestFiniteMagnitude
+        for (index, track) in tracks.enumerated() {
+            guard let frame = rowFrames[track.id] else { continue }
+            if y >= frame.minY && y <= frame.maxY { return index }
+            let distance = abs(frame.midY - y)
+            if distance < bestDistance {
+                bestDistance = distance
+                bestIndex = index
+            }
+        }
+        return bestIndex
     }
 
     private func rows(in range: Range<Int>) -> some View {
@@ -673,49 +822,79 @@ struct TrackListView: View {
             player.play(tracks: playableTracks, source: source, startAt: track,
                         context: context)
         }
+        let isSelected = selection?.wrappedValue.contains(track.id) ?? false
         return VStack(spacing: 0) {
             if let selection {
-                let selected = selection.wrappedValue.contains(track.id)
-                Button {
-                    if selected { selection.wrappedValue.remove(track.id) }
-                    else { selection.wrappedValue.insert(track.id) }
-                } label: {
-                    HStack(spacing: 4) {
-                        // Apple Music edit-mode indicator at native
-                        // proportions: a 22 pt thin gray ring when
-                        // unselected, a solid accent disc with a white
-                        // check when selected, sitting snug against
-                        // the row's leading edge; a selected row also
-                        // picks up the system's subtle selection tint.
-                        Group {
-                            if selected {
-                                ZStack {
-                                    Circle().fill(Theme.accent)
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(.white)
-                                }
-                            } else {
-                                Circle()
-                                    .strokeBorder(Color.secondary.opacity(0.6), lineWidth: 1.5)
+                HStack(spacing: 4) {
+                    // Apple Music edit-mode indicator at native
+                    // proportions: a 22 pt thin gray ring when
+                    // unselected, a solid accent disc with a white
+                    // check when selected, sitting snug against
+                    // the row's leading edge; a selected row also
+                    // picks up the system's subtle selection tint.
+                    Group {
+                        if isSelected {
+                            ZStack {
+                                Circle().fill(Theme.accent)
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.white)
                             }
-                        }
-                        .frame(width: 22, height: 22)
-                        row.disabled(true).allowsHitTesting(false).accessibilityHidden(true)
-                    }
-                    .background {
-                        if selected {
-                            RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous)
-                                .fill(Theme.accent.opacity(0.10))
+                        } else {
+                            Circle()
+                                .strokeBorder(Color.secondary.opacity(0.6), lineWidth: 1.5)
                         }
                     }
-                    .contentShape(Rectangle())
+                    .frame(width: 22, height: 22)
+                    row.disabled(true).allowsHitTesting(false).accessibilityHidden(true)
                 }
-                .buttonStyle(.plain)
+                .background {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous)
+                            .fill(Theme.accent.opacity(0.10))
+                    }
+                }
+                .contentShape(Rectangle())
+                // A tap toggles just this row; the sweep lives in
+                // the list's drag gesture, which only engages once
+                // the touch actually moves, so the two never fight.
+                .onTapGesture {
+                    if isSelected { selection.wrappedValue.remove(track.id) }
+                    else { selection.wrappedValue.insert(track.id) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(Text("\(track.name), \(track.artistNames)"))
-                .accessibilityValue(selected ? Text("已选择") : Text("未选择"))
+                .accessibilityValue(isSelected ? Text("已选择") : Text("未选择"))
                 .accessibilityIdentifier("select-download-\(track.id)")
+                .accessibilityAction {
+                    if isSelected { selection.wrappedValue.remove(track.id) }
+                    else { selection.wrappedValue.insert(track.id) }
+                }
             } else { row }
+            // Hairline separator between rows (never after the last
+            // one), inset to the title's leading edge. A selected
+            // row drops its separator so the line never cuts across
+            // the selection tint.
+            if isStackLayout, index < tracks.count - 1, !isSelected {
+                Rectangle()
+                    .fill(separatorColor)
+                    .frame(height: 1 / displayScale)
+                    .padding(.leading, separatorLeadingInset(selectionActive: selection != nil))
+            }
+        }
+        .background {
+            // While selecting, report each row's frame in the
+            // list's coordinate space so the drag-select sweep can
+            // hit-test the finger's path against the rows.
+            if isStackLayout, selection != nil {
+                GeometryReader { geometry in
+                    Color.clear.preference(
+                        key: TrackRowFramePreferenceKey.self,
+                        value: [track.id: geometry.frame(in: .named(Self.selectionCoordinateSpace))]
+                    )
+                }
+            }
         }
     }
 
@@ -734,6 +913,16 @@ struct TrackListView: View {
             isLoggedIn: account.isLoggedIn,
             vipType: account.vipType
         )
+    }
+}
+
+/// Row frames in the track list's selection coordinate space,
+/// merged up from every row while multi-select is active; the
+/// drag-select sweep hit-tests against them.
+private struct TrackRowFramePreferenceKey: PreferenceKey {
+    static var defaultValue: [Int: CGRect] = [:]
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
     }
 }
 

@@ -516,7 +516,7 @@ public final class CarPlayConnector: NSObject {
     private func startHeartbeatMode() {
         let account = AccountStore.shared
         guard let likedList = account.likedSongsPlaylist else {
-            ToastCenter.shared.show(String(localized: "未找到我喜欢的音乐"))
+            ToastCenter.shared.show(String(localized: "未找到「喜欢」"))
             return
         }
         Task {

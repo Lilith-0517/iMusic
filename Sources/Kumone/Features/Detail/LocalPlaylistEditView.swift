@@ -1,13 +1,12 @@
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
-/// RETIRED: the combined 编辑歌单 sheet (rename + cover form).
-/// The playlist detail page now mirrors 我喜欢的音乐 instead —
-/// cover editing is the native 封面 alert on the page itself and
-/// renaming is its own 重命名歌单 alert — so nothing presents
+/// RETIRED: the old combined 编辑歌单 sheet (rename + cover form).
+/// Editing now lives in the shared `LocalCollectionEditView` popup
+/// (cover + name for both collection pages), so nothing presents
 /// this sheet anymore. Kept comment-only because the snapshot
 /// push cannot delete files; `ImageDocumentPicker` below stays
-/// live (both collection pages' cover alerts chain into it).
+/// live (the shared 编辑 popup's cover chooser chains into it).
 //
 // struct LocalPlaylistEditView: View {
 //     let playlistID: Int
@@ -151,7 +150,7 @@ import UniformTypeIdentifiers
 #if os(iOS)
 /// A real `UIDocumentPickerViewController` for images, mirroring the
 /// LX settings page's picker (`asCopy` hands us a plain local file).
-/// Shared by both collection pages' cover alerts.
+/// Shared by the collection pages' 编辑 popup cover chooser.
 struct ImageDocumentPicker: UIViewControllerRepresentable {
     var onPick: (URL) -> Void
 

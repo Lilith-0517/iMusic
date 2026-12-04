@@ -24,7 +24,7 @@ struct SidebarView: View {
 
             if !account.hasAuthCookie {
                 Section("我的") {
-                    row(.likedSongs, title: "我喜欢的音乐", icon: "heart.fill")
+                    row(.likedSongs, title: "喜欢", icon: "heart.fill")
                     row(.downloaded, title: "已下载", icon: "arrow.down.circle.fill")
                 }
 
@@ -52,7 +52,7 @@ struct SidebarView: View {
             }
             if account.hasAuthCookie {
                 Section("我的") {
-                    row(.likedSongs, title: "我喜欢的音乐", icon: "heart.fill")
+                    row(.likedSongs, title: "喜欢", icon: "heart.fill")
                     row(.downloaded, title: "已下载", icon: "arrow.down.circle.fill")
                     row(.daily, title: "每日推荐", icon: "calendar")
                     row(.recents, title: "最近播放", icon: "clock.fill")

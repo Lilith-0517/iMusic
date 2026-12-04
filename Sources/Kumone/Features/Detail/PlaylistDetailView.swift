@@ -331,7 +331,7 @@ struct PlaylistDetailView: View {
                     .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(isLikedList ? String(localized: "我喜欢的音乐") : detail.name)
+                    Text(isLikedList ? String(localized: "喜欢") : detail.name)
                         .font(.system(size: 16, weight: .bold))
                         .lineLimit(3)
 
@@ -447,7 +447,7 @@ struct PlaylistDetailView: View {
                 .shadow(color: .black.opacity(0.25), radius: 16, y: 8)
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(isLikedList ? String(localized: "我喜欢的音乐") : String(localized: "歌单"))
+                Text(isLikedList ? String(localized: "喜欢") : String(localized: "歌单"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .textCase(.uppercase)
