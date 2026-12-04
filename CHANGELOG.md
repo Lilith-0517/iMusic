@@ -16,6 +16,7 @@
 - **iOS**: Multi-select mode is restyled to the iOS pattern: hollow-ring row indicators that become a filled accent disc with a white check when selected (no row tint), the selected count shown in the navigation title, and a bottom bar carrying select-all and the destructive action.
 - **iOS**: The ••• toolbar button on the local playlist and Liked Songs pages is now black like the back chevron — its tint is pinned to the label color instead of inheriting the app-wide accent tint.
 - **iOS**: Editing the Liked Songs cover now opens a centered popup instead of a bottom sheet, and the stock cover is labeled 默认封面 instead of 默认爱心封面.
+- **iOS**: In a download task row, the indeterminate spinner (resolving a download address, verifying, or an unknown total size) now sits on the same line as its status text instead of on a separate line above it.
 
 ---
 
@@ -26,6 +27,7 @@
 - **iOS**：多选模式改成 iOS 标准样式：未选为空心圆环、选中为主题色实心圆加白色对勾（行不再染色），已选数量显示在导航栏标题里，底部栏保留全选与移除操作。
 - **iOS**：本地歌单与「我喜欢的音乐」页右上角的 ••• 改为与返回键一样的黑色——其着色固定为标签色，不再继承全局主题色。
 - **iOS**：「我喜欢的音乐」的编辑封面改为居中弹窗，不再是底部抽屉；默认封面的文案由「默认爱心封面」改为「默认封面」。
+- **iOS**：下载任务行里不定进度的小转圈（获取下载地址、校验中、或总大小未知时）改为与状态文字同一行显示，不再单独占一行。
 
 ## 1.7.3 - 2026-12-04
 
