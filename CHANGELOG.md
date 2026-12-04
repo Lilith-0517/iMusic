@@ -7,6 +7,26 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.7.4 - 2026-12-04
+
+### Improved
+
+- **iOS**: The sort control on the local playlist and Liked Songs pages now renders in the full-strength accent color instead of a washed-out tint, and its trailing edge aligns vertically with the 播放全部 / 随机播放 button row below it.
+- **iOS**: The floating in-list search capsule's shadow is reduced to Apple's subtle system level for floating bars.
+- **iOS**: Multi-select mode is restyled to the iOS pattern: hollow-ring row indicators that become a filled accent disc with a white check when selected (no row tint), the selected count shown in the navigation title, and a bottom bar carrying select-all and the destructive action.
+- **iOS**: The ••• toolbar button on the local playlist and Liked Songs pages is now black like the back chevron — its tint is pinned to the label color instead of inheriting the app-wide accent tint.
+- **iOS**: Editing the Liked Songs cover now opens a centered popup instead of a bottom sheet, and the stock cover is labeled 默认封面 instead of 默认爱心封面.
+
+---
+
+### 改进
+
+- **iOS**：本地歌单与「我喜欢的音乐」页的排序切换改为全强度主题色，不再发白；其右缘与下方「播放全部 / 随机播放」按钮行的右缘垂直对齐。
+- **iOS**：歌单内搜索悬浮栏的阴影减弱到苹果浮动栏的系统级轻微程度。
+- **iOS**：多选模式改成 iOS 标准样式：未选为空心圆环、选中为主题色实心圆加白色对勾（行不再染色），已选数量显示在导航栏标题里，底部栏保留全选与移除操作。
+- **iOS**：本地歌单与「我喜欢的音乐」页右上角的 ••• 改为与返回键一样的黑色——其着色固定为标签色，不再继承全局主题色。
+- **iOS**：「我喜欢的音乐」的编辑封面改为居中弹窗，不再是底部抽屉；默认封面的文案由「默认爱心封面」改为「默认封面」。
+
 ## 1.7.3 - 2026-12-04
 
 ### Improved

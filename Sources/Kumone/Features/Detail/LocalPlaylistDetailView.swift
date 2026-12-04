@@ -24,6 +24,9 @@ struct LocalPlaylistDetailView: View {
     @State private var searchText = ""
     @State private var isSelecting = false
     @State private var selectedIDs: Set<Int> = []
+    /// Measured width of the 播放全部/随机播放 row, used to align the
+    /// sort control's trailing edge with it (see `header`).
+    @State private var buttonsRowWidth: CGFloat = 0
 
     private var playlist: LocalPlaylist? { account.localPlaylist(id: playlistID) }
 
@@ -76,7 +79,7 @@ struct LocalPlaylistDetailView: View {
         .safeAreaInset(edge: .bottom) {
             if isSelecting { batchBar }
         }
-        .navigationTitle(playlist?.name ?? "")
+        .navigationTitle(isSelecting ? "已选 \(selectedIDs.count) 首" : (playlist?.name ?? ""))
         .toolbar {
             if playlist != nil {
                 if isSelecting {
@@ -117,6 +120,12 @@ struct LocalPlaylistDetailView: View {
                             Image(systemName: "ellipsis")
                                 .foregroundStyle(.primary)
                         }
+                        // The root window tints everything with the
+                        // accent; a toolbar Menu renders its label from
+                        // the tint, so pin this item's tint to the label
+                        // color to keep the ellipsis black like the back
+                        // chevron.
+                        .tint(.primary)
                         .accessibilityLabel("更多")
                     }
                 }
@@ -184,11 +193,12 @@ struct LocalPlaylistDetailView: View {
                 Image(systemName: "arrow.up.arrow.down")
                     .font(.system(size: 10, weight: .semibold))
                 Text(playlist?.effectiveSort.title ?? "")
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 12.5, weight: .medium))
                     .lineLimit(1)
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.accent)
         }
+        .tint(Theme.accent)
         .accessibilityLabel("排序")
     }
 
@@ -231,7 +241,9 @@ struct LocalPlaylistDetailView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .compatGlass(in: Capsule())
-        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+        // Apple's floating bars sit on a whisper of a shadow — just
+        // enough to lift the capsule off rows scrolling underneath.
+        .shadow(color: .black.opacity(0.08), radius: 6, y: 1)
     }
 
     // MARK: Multi-select
@@ -248,9 +260,6 @@ struct LocalPlaylistDetailView: View {
             }
             .font(.system(size: 14))
             Spacer()
-            Text("已选 \(selectedIDs.count) 首")
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
             Button("移出歌单", role: .destructive) {
                 let count = selectedIDs.count
                 account.removeTracks(withIDs: selectedIDs, fromLocalPlaylist: playlistID)
@@ -290,6 +299,10 @@ struct LocalPlaylistDetailView: View {
                     Spacer(minLength: 4)
                     sortMenu
                 }
+                // Pinned to the buttons row's measured width so the sort
+                // control's trailing edge sits on the same vertical line
+                // as 随机播放's, instead of stretching to the full column.
+                .frame(width: buttonsRowWidth > 0 ? buttonsRowWidth : nil, alignment: .leading)
                 HStack(spacing: 10) {
                     Button {
                         player.play(tracks: visibleTracks, source: .playlist(playlistID))
@@ -316,9 +329,16 @@ struct LocalPlaylistDetailView: View {
                 }
                 .disabled(visibleTracks.isEmpty)
                 .padding(.top, 2)
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear
+                            .preference(key: PlaylistButtonsRowWidthKey.self, value: proxy.size.width)
+                    }
+                }
             }
             Spacer(minLength: 0)
         }
+        .onPreferenceChange(PlaylistButtonsRowWidthKey.self) { buttonsRowWidth = $0 }
     }
 
     /// 随机播放 rides the player's own shuffle machinery: turn shuffle
@@ -331,5 +351,14 @@ struct LocalPlaylistDetailView: View {
         if !player.shuffleEnabled { player.toggleShuffle() }
         player.play(tracks: tracks, source: .playlist(playlistID),
                     startAt: tracks.randomElement())
+    }
+}
+
+/// Width of the header's play-buttons row, reported up so the metadata
+/// row (and its trailing sort control) can match it exactly.
+private struct PlaylistButtonsRowWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }
