@@ -121,11 +121,15 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
                         // can tighten to fit. The spacers don't
                         // hit-test, so row touches along the trailing
                         // edge still land on the rows except on the
-                        // strip itself.
+                        // strip itself. The stack spans the full
+                        // frame, so it must align its children to the
+                        // trailing edge explicitly — the default
+                        // center alignment would park the strip in
+                        // the middle of the screen.
                         let regionHeight = max(
                             geometry.size.height - indexTopInset - effectiveIndexBottomInset, 0)
                         if let indexView = indexOverlay(proxy, regionHeight) {
-                            VStack(spacing: 0) {
+                            VStack(alignment: .trailing, spacing: 0) {
                                 Spacer()
                                     .frame(height: indexTopInset)
                                 Spacer(minLength: 0)

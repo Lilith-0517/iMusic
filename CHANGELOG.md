@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.2 - 2026-12-04
+
+### Fixed
+
+- **iOS**: The A–Z index strip on the local playlist and 我喜欢的音乐 pages is back on the list's trailing edge: the v1.8.1 viewport-centering change made its container span the full width with center alignment, which parked the strip in the middle of the screen over the track titles. The container now aligns the strip to the trailing edge explicitly, keeping the vertical centering within the track-rows viewport and the pitch-tightening fit.
+
+---
+
+### 修复
+
+- **iOS**：本地歌单与「我喜欢的音乐」页面的 A–Z 字母索引条已回到列表右侧边缘：v1.8.1 的视口居中改动让其容器占满全宽并采用居中对齐，索引条被停到了屏幕中间、压住歌曲标题。现在容器明确将索引条对齐到右侧边缘，同时保留其在歌曲行视口内的垂直居中与间距收紧适配。
+
 ## 1.9.1 - 2026-12-04
 
 ### Improved
