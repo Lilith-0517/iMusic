@@ -29,24 +29,6 @@ enum LocalPlaylistSort: String, Codable, Hashable, CaseIterable {
         case .durationDesc: return String(localized: "时长：长→短")
         }
     }
-
-    /// The string key the alphabetical sorts order by — the very key
-    /// `LocalPlaylist.sortedTracks` compares — or nil when the sort is
-    /// not alphabetical (and so shows no A–Z index bar).
-    var indexKey: ((Track) -> String)? {
-        switch self {
-        case .titleAsc, .titleDesc: return { $0.name }
-        case .artistAsc, .artistDesc: return { $0.artists.first?.name ?? "" }
-        case .albumAsc: return { $0.album.name }
-        default: return nil
-        }
-    }
-
-    /// Whether an alphabetical sort runs Z→A (the index strip follows
-    /// the displayed order).
-    var isAlphabeticalDescending: Bool {
-        self == .titleDesc || self == .artistDesc
-    }
 }
 
 /// Pinyin-aware text comparison for Chinese titles/artists/albums: the
@@ -61,47 +43,6 @@ enum PinyinTextCompare {
 
     static func ascending(_ a: String, _ b: String) -> Bool {
         compare(a, b) == .orderedAscending
-    }
-
-    /// The A–Z index letter for a sort key, from the same pinyin
-    /// reading the collation above orders by: the key's first
-    /// non-space character mapped to its Latin (pinyin) form, diacritics
-    /// stripped. Anything that doesn't reduce to a Latin letter —
-    /// digits, symbols, punctuation-led titles — groups under "#".
-    static func indexLetter(for key: String) -> String {
-        guard let first = key.first(where: { !$0.isWhitespace }) else { return "#" }
-        let latin = String(first)
-            .applyingTransform(.toLatin, reverse: false)?
-            .applyingTransform(.stripDiacritics, reverse: false) ?? String(first)
-        guard let letter = latin.uppercased().first, ("A"..."Z").contains(letter) else { return "#" }
-        return String(letter)
-    }
-}
-
-/// The A–Z index bar model for alphabetically sorted track lists:
-/// which letters the strip shows, which have entries, and where a
-/// letter jump lands.
-enum AlphabetIndex {
-    /// The strip in display order — A→Z, or Z→A for descending sorts
-    /// so it matches the on-screen order — with "#" always last; nil
-    /// when the sort is not alphabetical.
-    static func strip(for sort: LocalPlaylistSort) -> [String]? {
-        guard sort.indexKey != nil else { return nil }
-        let letters = (UInt8(ascii: "A")...UInt8(ascii: "Z")).map { String(UnicodeScalar($0)) }
-        return (sort.isAlphabeticalDescending ? Array(letters.reversed()) : letters) + ["#"]
-    }
-
-    /// The letters that have at least one track in `tracks`.
-    static func presentLetters(in tracks: [Track], sort: LocalPlaylistSort) -> Set<String> {
-        guard let key = sort.indexKey else { return [] }
-        return Set(tracks.map { PinyinTextCompare.indexLetter(for: key($0)) })
-    }
-
-    /// The first track in displayed order whose sort-key initial is
-    /// `letter` — the jump target for that index entry.
-    static func firstTrack(in tracks: [Track], sort: LocalPlaylistSort, letter: String) -> Track? {
-        guard let key = sort.indexKey else { return nil }
-        return tracks.first { PinyinTextCompare.indexLetter(for: key($0)) == letter }
     }
 }
 
