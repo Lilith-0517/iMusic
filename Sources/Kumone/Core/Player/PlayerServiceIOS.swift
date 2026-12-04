@@ -175,10 +175,6 @@ final class PlayerService: ObservableObject {
     /// Live playback position straight from the player, for smooth per-frame
     /// karaoke highlighting (the published `progress` is intentionally coarse).
     var livePlaybackTime: TimeInterval {
-        // While the next song is still loading, the player's clock belongs
-        // to the previous song; the published progress (the new song's own
-        // start) is the only honest reading.
-        if awaitingItemStart { return progress }
         let t = engine.currentTime().seconds
         return t.isFinite ? t : progress
     }
@@ -190,13 +186,6 @@ final class PlayerService: ObservableObject {
     private var statusObservation: NSKeyValueObservation?
     private var itemStatusObservation: NSKeyValueObservation?
     private var resolveGeneration = 0
-    /// True from the moment a song is chosen (or an item is dropped for a
-    /// reload) until the song's own item is ready to play. Removing an item
-    /// does not reset the player's clock — it keeps reporting the previous
-    /// song's position — so while this is set, neither the published
-    /// progress nor the live time may be read from the player: both stay at
-    /// the incoming song's own start until its item takes over.
-    private var awaitingItemStart = false
     private var consecutiveFailures = 0
     /// Why the last playback URL request failed, when it failed in transit
     /// or the service refused it, rather than answering with no URL. Named
@@ -296,23 +285,17 @@ final class PlayerService: ObservableObject {
                 let seconds = time.seconds
                 guard seconds.isFinite else { return }
 
-                // While the next song is still resolving, the time reported
-                // here is the previous song's: publishing it would show the
-                // new song's scrubber and lyrics at the old song's position
-                // until its own item starts and snaps them back to zero.
-                if !self.awaitingItemStart {
-                    // Lyrics need this cadence to stay in sync; the cursor itself
-                    // only publishes when the line actually changes.
-                    self.updateLyricsCursor(at: seconds)
+                // Lyrics need this cadence to stay in sync; the cursor itself
+                // only publishes when the line actually changes.
+                self.updateLyricsCursor(at: seconds)
 
-                    // The scrubber does not. Publishing the position every tick
-                    // re-renders it — and SwiftUI rebuilds the display list for the
-                    // whole tree each time — to move the thumb a fraction of a
-                    // pixel. Half a second is still smoother than the eye needs.
-                    if abs(seconds - self.progress) > 0.45 {
-                        self.progress = seconds
-                        NowPlayingManager.shared.updateElapsed(seconds, rate: self.isPlaying ? 1 : 0)
-                    }
+                // The scrubber does not. Publishing the position every tick
+                // re-renders it — and SwiftUI rebuilds the display list for the
+                // whole tree each time — to move the thumb a fraction of a
+                // pixel. Half a second is still smoother than the eye needs.
+                if abs(seconds - self.progress) > 0.45 {
+                    self.progress = seconds
+                    NowPlayingManager.shared.updateElapsed(seconds, rate: self.isPlaying ? 1 : 0)
                 }
                 if self.isPlaying, self.lastPlaybackCheckpoint.duration(to: .now) >= .seconds(20) {
                     self.persistState()
@@ -697,7 +680,6 @@ final class PlayerService: ObservableObject {
             pause()
             engine.replaceCurrentItem(with: nil)
             releaseCurrentPlaybackResources()
-            awaitingItemStart = false
             return
         }
 
@@ -736,7 +718,6 @@ final class PlayerService: ObservableObject {
         currentTrack = track
         playbackAccountID = AccountStore.shared.profile?.userId
         progress = resumeAt
-        awaitingItemStart = true
         duration = track.duration
         servedQuality = nil
         unblockSource = nil
@@ -1054,14 +1035,12 @@ final class PlayerService: ObservableObject {
         guard isPlaying else {
             engine.replaceCurrentItem(with: nil)
             releaseCurrentPlaybackResources()
-            awaitingItemStart = false
             return
         }
         if consecutiveFailures < 5 {
             advancingAfterFailure = true
             advanceToNext(userInitiated: false)
         } else {
-            awaitingItemStart = false
             isPlaying = false
         }
     }
@@ -1275,7 +1254,6 @@ final class PlayerService: ObservableObject {
         unblockSource = nil
         engine.replaceCurrentItem(with: nil)
         releaseCurrentPlaybackResources()
-        awaitingItemStart = true
         AudioSpectrum.shared.beginPreparing()
 
         guard isPlaying else {
@@ -1300,8 +1278,6 @@ final class PlayerService: ObservableObject {
     /// The song is playing for real: the failure streak is over.
     private func itemBecameReady(generation: Int) {
         guard generation == resolveGeneration else { return }
-        // The song's own item is live: its clock is the real one again.
-        awaitingItemStart = false
         consecutiveFailures = 0
     }
 
@@ -1329,7 +1305,6 @@ final class PlayerService: ObservableObject {
         itemStatusObservation = nil
         engine.replaceCurrentItem(with: nil)
         releaseCurrentPlaybackResources()
-        awaitingItemStart = true
         let connectivity = error.map(ConnectivityFailure.matches) ?? false
 
         guard itemRetryGeneration != generation else {
@@ -1544,7 +1519,6 @@ final class PlayerService: ObservableObject {
         itemStatusObservation = nil
         engine.replaceCurrentItem(with: nil)
         releaseCurrentPlaybackResources()
-        awaitingItemStart = true
         Task {
             if let lease = await acquireOfflineLease(for: track, generation: recovery, anyQuality: true) {
                 await playOfflineFile(lease, for: track, generation: recovery, resumeAt: position)
@@ -1569,7 +1543,6 @@ final class PlayerService: ObservableObject {
         }
         engine.replaceCurrentItem(with: nil)
         releaseCurrentPlaybackResources()
-        awaitingItemStart = false
         isPlaying = false
         isBuffering = false
         offlineIssue = .init(kind: .missingTrack, trackName: track.name)
@@ -1661,7 +1634,6 @@ final class PlayerService: ObservableObject {
         resolveGeneration += 1
         engine.replaceCurrentItem(with: nil)
         releaseCurrentPlaybackResources()
-        awaitingItemStart = false
         isPlaying = false
         NowPlayingManager.shared.updateElapsed(progress, rate: 0)
     }
@@ -1810,7 +1782,6 @@ final class PlayerService: ObservableObject {
         itemStatusObservation = nil
         engine.replaceCurrentItem(with: nil)
         releaseCurrentPlaybackResources()
-        awaitingItemStart = false
     }
 
     private func persistState() {
