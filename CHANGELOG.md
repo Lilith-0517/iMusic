@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.7.2 - 2026-12-04
+
+### Improved
+
+- **iOS**: The default accent color is now the periwinkle blue #859CEC, replacing the upstream red #EC4949 — fresh installs and resetting the theme color land on the blue, while anyone who already picked a custom accent keeps it untouched; the README has been refreshed to describe the current feature set.
+
+---
+
+### 改进
+
+- **iOS**：默认主题色改为 #859CEC 蓝，取代上游的 #EC4949 红——新安装与重置主题色时落到这个蓝色，已自选过主题色的用户不受任何影响；README 已按当前功能集刷新。
+
 ## 1.7.1 - 2026-12-04
 
 ### Improved

@@ -3,8 +3,8 @@ import SwiftUI
 /// Design tokens: color, radius, spacing, layout metrics.
 enum Theme {
     /// The accent color — user-customizable in 设置 → 外观 → 主题色
-    /// (`AppThemeStore`); the default is the original #EC4949 red, with
-    /// #C92929 / #F85B5B as its deep and gradient-top companions.
+    /// (`AppThemeStore`); the default is #859CEC blue, and the deep and
+    /// gradient-top companions are derived from the base color.
     static var accent: Color { AppThemeStore.color(AppThemeStore.storedComponents()) }
     static var accentDeep: Color { AppThemeStore.deepColor(AppThemeStore.storedComponents()) }
 

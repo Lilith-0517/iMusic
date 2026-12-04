@@ -15,8 +15,10 @@ final class AppThemeStore: ObservableObject {
 
     typealias Components = (red: Double, green: Double, blue: Double)
 
-    /// The original upstream red, #EC4949 — the default for existing users.
-    static let defaultComponents: Components = (red: 0.925, green: 0.286, blue: 0.286)
+    /// The default accent, #859CEC — a periwinkle blue (the user's own
+    /// custom pick, promoted to the default). Users who stored a custom
+    /// accent keep theirs; this only backs fresh installs and resets.
+    static let defaultComponents: Components = (red: 0.5216, green: 0.6118, blue: 0.9255)
 
     private static let redKey = "theme.accent.red"
     private static let greenKey = "theme.accent.green"
@@ -79,14 +81,14 @@ final class AppThemeStore: ObservableObject {
         Color(red: components.red, green: components.green, blue: components.blue)
     }
 
-    /// The deeper companion shade (the original #C92929 relative to
-    /// #EC4949): same hue, more saturation, less brightness.
+    /// The deeper companion shade: same hue, more saturation, less
+    /// brightness than the base accent.
     static func deepColor(_ components: Components) -> Color {
         adjusted(components, saturationScale: 1.15, valueScale: 0.85)
     }
 
-    /// The lighter gradient start (the original #F85B5B relative to
-    /// #EC4949): slightly less saturation, slightly more brightness.
+    /// The lighter gradient start: slightly less saturation, slightly
+    /// more brightness than the base accent.
     static func topColor(_ components: Components) -> Color {
         adjusted(components, saturationScale: 0.92, valueScale: 1.05)
     }
