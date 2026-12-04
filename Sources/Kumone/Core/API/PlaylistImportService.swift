@@ -495,49 +495,7 @@ return a.searchIndex < b.searchIndex
 /// unbounded inside an import.
 private static func testResolve(_ track: Track,
 config: PlaylistImportConfig) async -> Int? {
-if track.platform == .netease {
-if let data = try? await MusicAPI.songURLRetrying(ids: [track.id], level: config.qualityLevel).first,
-let urlString = data.url, URL(string: urlString)!= nil,
-data.freeTrialInfo == nil {
-return neteaseTier(level: data.level, br: data.br)
-}
-guard config.enableUnblock else { return nil}
-let resolved = await ResolutionRace.run(seconds: 20) {
-await UnblockService.resolve(track, enabledSources: config.enabledSources,
-excluding: []).source
-}
-return resolved.map { foreignTier(url: $0.url)}
-}
-// Foreign tracks mirror the players' order (Migu native-first,
-// everything else LX-first), then the provider chain.
-if track.platform == .migu {
-if let native = await PlatformAudioResolver.resolveNative(track) {
-return foreignTier(url: native.url)
-}
-if let lx = await ResolutionRace.run(seconds: 30, operation: {
-try? await LXAudioSourceProvider().resolve(track: track)
-}) {
-return foreignTier(url: lx.url)
-}
-} else {
-if let lx = await ResolutionRace.run(seconds: 20, operation: {
-try? await LXAudioSourceProvider().resolve(track: track)
-}) {
-return foreignTier(url: lx.url)
-}
-if let native = await ResolutionRace.run(seconds: 30, operation: {
-await PlatformAudioResolver.resolveNative(track)
-}) {
-return foreignTier(url: native.url)
-}
-}
-let resolved = await ResolutionRace.run(seconds: 20) {
-await UnblockService.resolve(
-track,
-enabledSources: config.enabledSources.union([.lx]),
-excluding: [.lx]).source
-}
-return resolved.map { foreignTier(url: $0.url)}
+nil
 }
 
 /// Quality tier from what NetEase actually served: its reported
@@ -571,20 +529,7 @@ default: return 2
 /// track — the same gate the lyric view applies (a response that
 /// parses to zero timed lines counts as no lyrics).
 private static func hasLyrics(_ track: Track) async -> Bool {
-if track.platform == .netease {
-let found = await ResolutionRace.run(seconds: 12) { () async -> Bool? in
-guard let response = try? await MusicAPI.lyric(id: track.id),
-let body = response.lrc?.lyric,
-!LyricsParser.parseLRC(body).isEmpty
-else { return nil}
-return true
-}
-return found ?? false
-}
-let found = await ResolutionRace.run(seconds: 15) { () async -> Bool? in
-await PlatformLyricService.lyric(for: track)!= nil? true: nil
-}
-return found ?? false
+false
 }
 }
 
