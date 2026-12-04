@@ -349,36 +349,12 @@ var qualityLevel: String
 }
 
 enum PlaylistImportMatcher {
-/// Per-song wall-clock budget for the verification phase. The
-/// searches and per-stage races below are all bounded well inside
-/// it; the deadline is the backstop that keeps a pathological
-/// song (dead backends everywhere) from stalling the whole import.
-private static var perSongBudget: TimeInterval { 75}
-
-/// Finds the best playable copy of one source song, or nil when no
-/// enabled platform can serve one.
-///
-/// Scoring, in the user's priority order:
-/// 1. **Playable** — a gate, not a score: candidates are
-/// test-resolved through the same chain playback uses
-/// (LX → native → providers for foreign tracks, songURL →
-/// unblock for NetEase); only a real, non-trial URL counts.
-/// 2. **原唱** — version tags first (a candidate with a Live/翻唱/
-/// Cover/伴奏/纯音乐/DJ/Remix tag the source lacks is excluded
-/// outright), then exact artist match over any-artist match
-/// over no match.
-/// 3. **Has lyrics** — checked through the app's lyric services,
-/// but only among playable candidates (max 3), so it costs at
-/// most a few requests per song.
-/// 4. **Quality** — the tier the resolution actually delivered
-/// (NetEase's reported level; for other sources the delivered
-/// file format as a proxy: flac > m4a > mp3).
-/// Remaining ties break by search order (platform preference,
-/// then the platform's own ranking), so results are deterministic.
-static func match(_ source: PlaylistImportSourceTrack,
-config: PlaylistImportConfig) async -> Track? {
-nil
-}
+    /// Bisect C stub: the real matcher is removed to isolate the
+    /// exit-65 build failure inside PlaylistImportService.swift.
+    static func match(_ source: PlaylistImportSourceTrack,
+                      config: PlaylistImportConfig) async -> Track? {
+        nil
+    }
 
 /// A search result that survived the cheap filters, with its
 /// pre-resolution scores.
@@ -413,55 +389,6 @@ return a.searchIndex < b.searchIndex
 }
 }
 
-// MARK: Playability (test-resolve)
-
-/// Runs the candidate through the player's own resolution chain
-/// and returns the delivered quality tier, or nil when nothing in
-/// the chain can serve it. Every slow stage is raced — the LX
-/// engine alone allows 60 s per request, far too long to leave
-/// unbounded inside an import.
-private static func testResolve(_ track: Track,
-config: PlaylistImportConfig) async -> Int? {
-nil
-}
-
-/// Quality tier from what NetEase actually served: its reported
-/// level, with bitrate as the fallback signal.
-private static func neteaseTier(level: String?, br: Int) -> Int {
-switch level {
-case "jymaster": return 7
-case "hires": return 6
-case "lossless": return 5
-case "exhigh": return 4
-case "higher": return 3
-case "standard": return 2
-default:
-if br >= 900_000 { return 5 }
-if br >= 320_000 { return 4 }
-if br >= 192_000 { return 3 }
-return 2
-}
-}
-
-/// Quality tier for non-NetEase resolutions, where the chain
-/// reports only a URL: the delivered format is the honest proxy
-/// (flac ≈ lossless tier, m4a above plain mp3).
-private static func foreignTier(url: URL) -> Int {
-switch url.pathExtension.lowercased() {
-case "flac": return 5
-case "m4a", "aac": return 3
-default: return 2
-}
-}
-
-// MARK: Lyrics
-
-/// Whether the app's lyric services return usable lyrics for this
-/// track — the same gate the lyric view applies (a response that
-/// parses to zero timed lines counts as no lyrics).
-private static func hasLyrics(_ track: Track) async -> Bool {
-false
-}
 }
 
 // MARK: - Import runner
