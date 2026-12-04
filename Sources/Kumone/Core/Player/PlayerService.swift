@@ -1184,12 +1184,20 @@ final class PlayerService: ObservableObject {
             // Foreign tracks never went near NetEase: say plainly that no
             // playback address could be obtained, never a provider's raw
             // error text.
+            // Same rule as the iOS player: the reason names the LAST
+            // stage attempted for this track (the LX script) before
+            // the native stage's note — a native "paid" verdict must
+            // not mask what the later stages did.
             let reason: String? = if track.platform != .netease {
-                NativePlaybackDiagnostics.recentNote().map { String(localized: "无法获取播放地址：\($0)") }
-                    ?? (LXSourceStore.shared.enabledScripts.isEmpty
-                        ? String(localized: "无法获取播放地址，可在「设置 → LX 自定义音源」中导入音源后重试")
-                        : (LXPlaybackDiagnostics.recentFailure().map { String(localized: "无法获取播放地址：\($0)") }
-                            ?? String(localized: "无法获取播放地址")))
+                if LXSourceStore.shared.enabledScripts.isEmpty {
+                    String(localized: "无法获取播放地址，可在「设置 → LX 自定义音源」中导入音源后重试")
+                } else if let lxFailure = LXPlaybackDiagnostics.recentFailure(for: track.id) {
+                    String(localized: "无法获取播放地址：\(lxFailure)")
+                } else if let nativeNote = NativePlaybackDiagnostics.recentNote(for: track.id) {
+                    String(localized: "无法获取播放地址：\(nativeNote)")
+                } else {
+                    String(localized: "无法获取播放地址")
+                }
             } else {
                 lastResolveFailure ?? track.playability(privilege: nil,
                                                         isLoggedIn: AccountStore.shared.isLoggedIn,

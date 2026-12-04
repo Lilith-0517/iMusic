@@ -879,6 +879,13 @@ final class PlayerService: ObservableObject {
             if let lxResolved {
                 guard generation == resolveGeneration else { return }
                 if await loadThirdPartySource(lxResolved, track: track, generation: generation, resumeAt: resumeAt) { return }
+                // The script did its part and handed back an address;
+                // overwrite its success note so the failure message
+                // names the load, not an earlier stage's verdict.
+                LXPlaybackDiagnostics.record(
+                    "LX 脚本已给出播放地址（\(lxResolved.url.host ?? "")），但播放器未能加载",
+                    trackID: track.id
+                )
                 guard generation == resolveGeneration else { return }
             }
             handleUnplayable(track)
@@ -1019,12 +1026,21 @@ final class PlayerService: ObservableObject {
         // fails for one, say plainly that no playback address could be
         // obtained — never a provider's raw error text (the NetEase
         // risk-control message used to surface here).
+        // The reason names the LAST stage that was attempted for this
+        // track — the LX script — whenever it produced an outcome; the
+        // native stage's note is only the fallback. (Native used to be
+        // consulted first, so a native "paid" verdict masked an LX
+        // stage that had actually run and failed for its own reason.)
         let reason: String? = if track.platform != .netease {
-            NativePlaybackDiagnostics.recentNote().map { String(localized: "无法获取播放地址：\($0)") }
-                ?? (LXSourceStore.shared.enabledScripts.isEmpty
-                    ? String(localized: "无法获取播放地址，可在「设置 → LX 自定义音源」中导入音源后重试")
-                    : (LXPlaybackDiagnostics.recentFailure().map { String(localized: "无法获取播放地址：\($0)") }
-                        ?? String(localized: "无法获取播放地址")))
+            if LXSourceStore.shared.enabledScripts.isEmpty {
+                String(localized: "无法获取播放地址，可在「设置 → LX 自定义音源」中导入音源后重试")
+            } else if let lxFailure = LXPlaybackDiagnostics.recentFailure(for: track.id) {
+                String(localized: "无法获取播放地址：\(lxFailure)")
+            } else if let nativeNote = NativePlaybackDiagnostics.recentNote(for: track.id) {
+                String(localized: "无法获取播放地址：\(nativeNote)")
+            } else {
+                String(localized: "无法获取播放地址")
+            }
         } else {
             lastResolveFailure
                 ?? track.playability(privilege: nil,

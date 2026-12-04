@@ -38,14 +38,14 @@ enum PlatformAudioResolver {
         case .kuwo:
             let resolved = await resolveKuwo(track)
             if resolved != nil {
-                NativePlaybackDiagnostics.record("酷我原生解析成功")
+                NativePlaybackDiagnostics.record("酷我原生解析成功", trackID: track.id)
             }
             return resolved
         case .kugou: return await resolveKugou(track)
         case .migu:
             let resolved = await resolveMigu(track)
             if resolved != nil {
-                NativePlaybackDiagnostics.record("咪咕原生解析成功")
+                NativePlaybackDiagnostics.record("咪咕原生解析成功", trackID: track.id)
             }
             return resolved
         case .netease: return nil
@@ -65,7 +65,7 @@ enum PlatformAudioResolver {
         // A track QQ already marks paid in its search metadata never
         // gets an anonymous vkey; don't spend the round trip.
         if track.platformPaid == true {
-            NativePlaybackDiagnostics.record("QQ 原生解析失败：该歌曲需付费")
+            NativePlaybackDiagnostics.record("QQ 原生解析失败：该歌曲需付费", trackID: track.id)
             return nil
         }
         var mediaMid = track.platformExtraID.flatMap { $0.isEmpty ? nil : $0 }
@@ -76,7 +76,7 @@ enum PlatformAudioResolver {
             // and the pay flags.
             let info = await qqSongInfo(songmid: songmid)
             if info?.payPlay == true {
-                NativePlaybackDiagnostics.record("QQ 原生解析失败：该歌曲需付费")
+                NativePlaybackDiagnostics.record("QQ 原生解析失败：该歌曲需付费", trackID: track.id)
                 return nil
             }
             mediaMid = info?.mediaMid
@@ -90,10 +90,10 @@ enum PlatformAudioResolver {
             guard !Task.isCancelled else { return nil }
             switch await qqVkey(songmid: songmid, filename: filename, guid: guid) {
             case .resolved(let url):
-                NativePlaybackDiagnostics.record("QQ 原生解析成功（128k）")
+                NativePlaybackDiagnostics.record("QQ 原生解析成功（128k）", trackID: track.id)
                 return ResolvedAudioSource(id: .qq, displayName: AudioSourceID.qq.displayName, url: url)
             case .paid:
-                NativePlaybackDiagnostics.record("QQ 原生解析失败：该歌曲需付费")
+                NativePlaybackDiagnostics.record("QQ 原生解析失败：该歌曲需付费", trackID: track.id)
                 return nil
             case .failed:
                 continue
@@ -290,17 +290,17 @@ enum PlatformAudioResolver {
     private static func resolveKugou(_ track: Track) async -> ResolvedAudioSource? {
         guard let hash = track.platformID, !hash.isEmpty else { return nil }
         if track.platformPaid == true {
-            NativePlaybackDiagnostics.record("酷狗原生解析失败：该歌曲需付费")
+            NativePlaybackDiagnostics.record("酷狗原生解析失败：该歌曲需付费", trackID: track.id)
             return nil
         }
         guard let outcome = try? await KugouAudioSourceProvider().resolveDirectOutcome(hash: hash)
         else { return nil }
         switch outcome {
         case .resolved(let source):
-            NativePlaybackDiagnostics.record("酷狗原生解析成功（128k）")
+            NativePlaybackDiagnostics.record("酷狗原生解析成功（128k）", trackID: track.id)
             return source
         case .paid:
-            NativePlaybackDiagnostics.record("酷狗原生解析失败：该歌曲需付费")
+            NativePlaybackDiagnostics.record("酷狗原生解析失败：该歌曲需付费", trackID: track.id)
             return nil
         case .unavailable:
             return nil
@@ -309,27 +309,29 @@ enum PlatformAudioResolver {
 }
 
 /// The native stage's most recent notable outcome, kept briefly in the
-/// same spirit as `LXPlaybackDiagnostics`: when a foreign track fails
-/// everywhere, the players' message can name what the (first) native
-/// stage established — most importantly that the track is paid on its
-/// own platform, which no later stage can change. Only definitive
-/// outcomes are recorded (a success, or a paid refusal/skip); ordinary
-/// network failures stay silent so they never mask a later stage's
-/// more specific reason.
+/// same spirit as `LXPlaybackDiagnostics` and scoped to its track: when
+/// a foreign track fails everywhere, the players' message can name
+/// what the native stage established — most importantly that the track
+/// is paid on its own platform. Only definitive outcomes are recorded
+/// (a success, or a paid refusal/skip); ordinary network failures stay
+/// silent so they never mask a later stage's more specific reason.
+/// The players consult this only after the LAST stage's (LX) outcome,
+/// so a native note never masks what the later stages did.
 enum NativePlaybackDiagnostics {
     private static let lock = NSLock()
-    private static var stored: (note: String, at: Date)?
+    private static var stored: (note: String, trackID: Int, at: Date)?
 
-    static func record(_ note: String) {
+    static func record(_ note: String, trackID: Int) {
         lock.lock()
         defer { lock.unlock() }
-        stored = (note, Date())
+        stored = (note, trackID, Date())
     }
 
-    static func recentNote() -> String? {
+    static func recentNote(for trackID: Int) -> String? {
         lock.lock()
         defer { lock.unlock() }
-        guard let stored, Date().timeIntervalSince(stored.at) < 120 else { return nil }
+        guard let stored, stored.trackID == trackID,
+              Date().timeIntervalSince(stored.at) < 120 else { return nil }
         return stored.note
     }
 }

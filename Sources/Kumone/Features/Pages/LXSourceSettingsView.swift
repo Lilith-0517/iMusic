@@ -20,6 +20,10 @@ struct LXSourceSettingsView: View {
     /// from the engine — makes silent init failures visible right here.
     @State private var registered: [LXRegisteredSource] = []
     @State private var engineError: String?
+    /// The most recent resolution attempt's outcome (success or
+    /// failure) across all scripts, so a failed play can be checked
+    /// here afterwards instead of leaving no trace.
+    @State private var lxOutcome: (note: String, isFailure: Bool)?
 
     private static var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
@@ -110,10 +114,15 @@ struct LXSourceSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.red)
                 }
+                if let lxOutcome {
+                    Text("最近一次解析：\(lxOutcome.note)")
+                        .font(.caption)
+                        .foregroundStyle(lxOutcome.isFailure ? Color.red : Color.secondary)
+                }
             } header: {
                 Text("脚本注册的音源")
             } footer: {
-                Text("脚本运行时通过 inited 事件注册的音源与可用音质；脚本加载失败时，这里会显示最近一次失败原因。")
+                Text("脚本运行时通过 inited 事件注册的音源与可用音质；脚本加载失败时，这里会显示最近一次失败原因；播放时的最近一次解析结果（成功或失败）也会显示在这里。")
             }
 
             Section {
@@ -151,6 +160,7 @@ struct LXSourceSettingsView: View {
             registered = await LXEngineManager.shared.registeredSources()
                 .values.sorted { $0.id < $1.id }
             engineError = await LXEngineManager.shared.lastFailureReason()
+            lxOutcome = LXPlaybackDiagnostics.latestOutcome()
         }
         .alert("从 URL 导入", isPresented: $showingURLImport) {
             TextField("https://…/source.js", text: $importURLText)

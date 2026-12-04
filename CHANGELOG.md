@@ -7,6 +7,20 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.10.3 - 2026-12-04
+
+### Fixed
+
+- **LX sources**: The script engine now provides `setTimeout` / `clearTimeout` / `setInterval` / `clearInterval`. JavaScriptCore has no timers — they are host APIs — and the bridge polyfilled `console`, `atob`/`btoa` and zlib but never timers, so any source whose request helper arms a timeout before calling `lx.request` (HelloWorld is one: its promise rejects on the missing global) failed every single request instantly, no matter the track. Timers are backed by native dispatch timers that call back into the script on the engine queue. This was why HelloWorld — verified in a desktop harness to resolve QQ's ブルーバード（青鸟）to a playable FLAC — could not play it in the app while the failure toast misleadingly named only the native stage.
+- **Playback diagnostics**: A foreign track's failure message now names the LAST stage attempted for that track. Both players consulted the native stage's note first, so a native "paid" verdict (QQ's anonymous vkey server also returns it for overseas-rights catalog it will not serve anonymously) masked whatever the cross-platform and LX stages actually did. The LX stage now records its outcome per track — the script's failure reason, a success note when it hands back an address, and a load-failure note when the player then cannot load that address — and the toast prefers it; both diagnostics stores are scoped by track so one track's outcome is never quoted as another's, and the engine keeps its most recent error instead of its first. The LX settings page additionally shows the most recent resolution outcome (success or failure), so a failed attempt leaves a visible trace there.
+
+---
+
+### 修复
+
+- **LX 音源**：脚本引擎现在提供 `setTimeout` / `clearTimeout` / `setInterval` / `clearInterval`。JavaScriptCore 本身没有定时器——那是宿主 API——而桥接层此前只补了 `console`、`atob`/`btoa` 和 zlib，唯独漏了定时器；于是任何在发请求前先设定时器的脚本（HelloWorld 就是：它的请求封装第一步就调用 `setTimeout`，Promise 直接因全局变量缺失而拒绝）在 App 里每一个请求都会瞬间失败、与歌曲无关。定时器现由原生 dispatch 定时器实现，在引擎队列上回调脚本。这正是 HelloWorld 在桌面 harness 里明明能把 QQ 的《ブルーバード（青鸟）》解析出可播放 FLAC、在 App 里却播不了、而失败提示还只报原生阶段的原因。
+- **播放诊断**：外平台歌曲的失败提示现在报的是这首歌实际尝试的**最后一个**阶段的结果。两个播放器此前都先查原生阶段的记录，于是原生的「需付费」结论（QQ 的匿名发钥服务器对不向匿名用户提供的海外版权曲目也返回同一个拒绝码）会盖住跨平台和 LX 阶段真正的结果。LX 阶段现在按歌曲记录自己的结果——脚本的失败原因、给出地址时的成功记录、以及播放器随后加载该地址失败时的记录——提示优先采用它；两处诊断存储都按歌曲隔离，不会再把一首歌的结果安到另一首头上；引擎的错误记录改为保留最近一次而非第一次。LX 设置页还会显示最近一次解析结果（成功或失败），失败的尝试在那里也能查到痕迹。
+
 ## 1.10.2 - 2026-12-04
 
 ### Fixed

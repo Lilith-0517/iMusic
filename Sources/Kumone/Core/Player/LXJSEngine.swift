@@ -28,9 +28,12 @@ final class LXJSEngine {
     private let queue = DispatchQueue(label: "sb.moe.imusic.lx-engine")
     private let errorLock = NSLock()
     private var storedError: String?
-    /// The first failure this engine hit (script exception, rejected
-    /// handler, missing handler) — kept so a silent nil at resolve time
-    /// can be explained to the user afterwards.
+    /// The most recent failure this engine hit (script exception,
+    /// rejected handler, missing handler) — kept so a silent nil at
+    /// resolve time can be explained to the user afterwards. Most
+    /// recent wins: the settings page and the failure toast should
+    /// describe the attempt the user just made, not a stale error an
+    /// earlier track left behind.
     var lastError: String? {
         errorLock.lock()
         defer { errorLock.unlock() }
@@ -40,8 +43,14 @@ final class LXJSEngine {
     private func recordError(_ message: String) {
         errorLock.lock()
         defer { errorLock.unlock() }
-        if storedError == nil { storedError = message }
+        storedError = message
     }
+
+    /// JS timers (`setTimeout` / `setInterval`) armed through the
+    /// native bridge: specs by JS timer id, touched only on the engine
+    /// queue like all other JS-facing state.
+    private var timerSpecs: [Int: (delayMS: Double, isRepeating: Bool)] = [:]
+    private var timerWorkItems: [Int: DispatchWorkItem] = [:]
 
     private var context: JSContext!
     private var requestHandlers: [JSValue] = []
@@ -221,6 +230,10 @@ final class LXJSEngine {
         }
         context.setObject(unsafeBitCast(consoleLog, to: AnyObject.self),
                           forKeyedSubscript: "__lxConsoleLog" as NSString)
+        context.setObject(unsafeBitCast(makeSetTimerBlock(), to: AnyObject.self),
+                          forKeyedSubscript: "__lxNativeSetTimer" as NSString)
+        context.setObject(unsafeBitCast(makeClearTimerBlock(), to: AnyObject.self),
+                          forKeyedSubscript: "__lxNativeClearTimer" as NSString)
 
         context.evaluateScript(Self.bootstrapJS)
         context.evaluateScript(script.code)
@@ -252,6 +265,59 @@ final class LXJSEngine {
                 )
             }
         }
+    }
+
+    // MARK: - JS timers
+
+    /// JavaScriptCore has no `setTimeout` / `setInterval` — those are
+    /// host APIs, not language features — but real-world sources build
+    /// their request helpers on them (HelloWorld arms a timeout before
+    /// every request and its promise rejects on the missing global, so
+    /// every API it tries fails instantly). The bootstrap's JS side
+    /// keeps the callbacks; these blocks arm dispatch timers that call
+    /// back into `__lxTimerFired` on the engine queue.
+    private func makeSetTimerBlock() -> @convention(block) (Int, Double, Bool) -> Void {
+        { [weak self] timerID, delayMS, isRepeating in
+            guard let self else { return }
+            self.queue.async {
+                self.timerSpecs[timerID] = (delayMS: delayMS, isRepeating: isRepeating)
+                self.scheduleTimer(timerID)
+            }
+        }
+    }
+
+    private func makeClearTimerBlock() -> @convention(block) (Int) -> Void {
+        { [weak self] timerID in
+            guard let self else { return }
+            self.queue.async {
+                self.timerSpecs.removeValue(forKey: timerID)
+                self.timerWorkItems.removeValue(forKey: timerID)?.cancel()
+            }
+        }
+    }
+
+    /// Arms (or re-arms) the dispatch work item for one JS timer. Runs
+    /// on the engine queue. A repeating timer re-arms after firing only
+    /// if its callback did not clear it while it ran; a dead engine's
+    /// timers fire once as no-ops and stop.
+    private func scheduleTimer(_ timerID: Int) {
+        guard let spec = timerSpecs[timerID] else { return }
+        timerWorkItems[timerID]?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            guard self.timerSpecs[timerID] != nil else { return }
+            if !spec.isRepeating {
+                self.timerSpecs.removeValue(forKey: timerID)
+                self.timerWorkItems.removeValue(forKey: timerID)
+            }
+            let fired = self.context.objectForKeyedSubscript("__lxTimerFired")
+            _ = fired?.call(withArguments: [timerID])
+            if spec.isRepeating, self.timerSpecs[timerID] != nil {
+                self.scheduleTimer(timerID)
+            }
+        }
+        timerWorkItems[timerID] = item
+        queue.asyncAfter(deadline: .now() + spec.delayMS / 1000, execute: item)
     }
 
     private func makeRequestBlock() -> @convention(block) (JSValue, JSValue, JSValue) -> Void {
@@ -501,6 +567,40 @@ final class LXJSEngine {
                 } catch (e) { reject(e); }
             });
         };
+    })();
+    (function() {
+        // JavaScriptCore provides no timers; the native side arms real
+        // dispatch timers and calls __lxTimerFired back on the engine
+        // queue. Callbacks live here so clearTimeout/clearInterval can
+        // drop them without a native round trip per fire.
+        var __timerCallbacks = {};
+        var __nextTimerID = 1;
+        globalThis.__lxTimerFired = function(id) {
+            var entry = __timerCallbacks[id];
+            if (!entry) return;
+            if (!entry.repeat) delete __timerCallbacks[id];
+            entry.fn.apply(undefined, entry.args);
+        };
+        function __arm(fn, ms, repeat, args) {
+            var id = __nextTimerID++;
+            __timerCallbacks[id] = { fn: fn, args: args, repeat: repeat };
+            __lxNativeSetTimer(id, Math.max(0, Number(ms) || 0), repeat);
+            return id;
+        }
+        globalThis.setTimeout = function(fn, ms) {
+            return __arm(fn, ms, false, Array.prototype.slice.call(arguments, 2));
+        };
+        globalThis.setInterval = function(fn, ms) {
+            return __arm(fn, ms, true, Array.prototype.slice.call(arguments, 2));
+        };
+        function __clearTimer(id) {
+            if (__timerCallbacks[id]) {
+                delete __timerCallbacks[id];
+                __lxNativeClearTimer(id);
+            }
+        }
+        globalThis.clearTimeout = __clearTimer;
+        globalThis.clearInterval = __clearTimer;
     })();
     (function() {
         globalThis.cerumusic = globalThis.cerumusic || {};
