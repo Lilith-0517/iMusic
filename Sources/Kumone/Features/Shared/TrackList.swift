@@ -941,6 +941,20 @@ struct AddToPlaylistSheet: View {
     private var isBusy: Bool { creating || busyPlaylistID != nil }
 
     var body: some View {
+        sheetContent
+            // The sheet keeps the app's light Liquid Glass
+            // appearance of its own: it is also presented from Now
+            // Playing, which forces a dark scheme onto everything it
+            // presents, and with no scheme or surface of its own the
+            // sheet used to render pure black from there.
+            #if os(iOS)
+            .preferredColorScheme(.light)
+            .presentationBackground(.ultraThinMaterial)
+            #endif
+    }
+
+    @ViewBuilder
+    private var sheetContent: some View {
         if account.isGuestMode {
             guestBody
         } else {
@@ -959,7 +973,7 @@ struct AddToPlaylistSheet: View {
                     .frame(height: 200)
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 1) {
+                    LazyVStack(spacing: 8) {
                         ForEach(account.localPlaylists) { playlist in
                             Button {
                                 addLocal(to: playlist)
@@ -979,9 +993,10 @@ struct AddToPlaylistSheet: View {
                                     }
                                     Spacer()
                                 }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .contentShape(Rectangle())
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .compatGlass(interactive: true, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .buttonStyle(.interactiveRow)
                             .noFocusRing()
@@ -992,12 +1007,23 @@ struct AddToPlaylistSheet: View {
                 .frame(height: 280)
             }
             Divider().opacity(0.4)
-            HStack {
+            HStack(spacing: 10) {
                 TextField("新建歌单", text: $newName)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .compatGlass(in: Capsule())
                 Button("创建并收藏") {
                     createLocalAndAdd()
                 }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .compatGlass(interactive: true, in: Capsule())
+                .buttonStyle(.plain)
+                .opacity(newName.trimmingCharacters(in: .whitespaces).isEmpty || isBusy ? 0.45 : 1)
                 .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty || isBusy)
             }
             .padding(12)
@@ -1042,7 +1068,7 @@ struct AddToPlaylistSheet: View {
                     .frame(height: 200)
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 1) {
+                    LazyVStack(spacing: 8) {
                         ForEach(account.createdPlaylists) { playlist in
                             Button {
                                 add(to: playlist)
@@ -1066,9 +1092,10 @@ struct AddToPlaylistSheet: View {
                                             .controlSize(.small)
                                     }
                                 }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .contentShape(Rectangle())
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .compatGlass(interactive: true, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .buttonStyle(.interactiveRow)
                             // The sheet hands first responder to this row on
@@ -1083,12 +1110,23 @@ struct AddToPlaylistSheet: View {
                 .frame(height: 280)
             }
             Divider().opacity(0.4)
-            HStack {
+            HStack(spacing: 10) {
                 TextField("新建歌单", text: $newName)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .compatGlass(in: Capsule())
                 Button("创建并收藏") {
                     createAndAdd()
                 }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .compatGlass(interactive: true, in: Capsule())
+                .buttonStyle(.plain)
+                .opacity(newName.trimmingCharacters(in: .whitespaces).isEmpty || isBusy ? 0.45 : 1)
                 .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty || isBusy)
             }
             .padding(12)

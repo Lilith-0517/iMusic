@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.5 - 2026-12-04
+
+### Improved
+
+- **iOS**: The 收藏到歌单 sheet is now Liquid Glass like the app's other glass elements — a frosted material sheet with glass playlist rows, a glass capsule for the 新建歌单 field, and a glass 创建并收藏 button — and it keeps the app's light appearance of its own: presented from Now Playing (which forces a dark scheme onto its sheets) it used to render pure black. Behavior is unchanged.
+
+---
+
+### 改进
+
+- **iOS**：「收藏到歌单」弹窗改为与 App 其他玻璃元素一致的 Liquid Glass：磨砂材质底、玻璃歌单行、「新建歌单」输入框与「创建并收藏」按钮都是玻璃胶囊；并且它自带 App 的浅色外观——此前从播放页（会强制深色）打开时会渲染成纯黑。行为不变。
+
 ## 1.9.4 - 2026-12-04
 
 ### Fixed
