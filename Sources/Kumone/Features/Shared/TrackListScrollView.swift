@@ -154,8 +154,25 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
 /// Contacts / Apple Music pattern): the full strip is rendered, letters
 /// with entries in the accent color and the rest dimmed and inert.
 /// Tapping a letter — or scrubbing along the strip — jumps the list;
-/// while scrubbing, the letter under the finger is emphasized (bolder
-/// and scaled up) until the touch ends.
+/// while scrubbing, the letter under the finger is emphasized (white
+/// and bold on a filled accent disc) until the touch ends.
+///
+/// Scrub tracking is deliberately NOT a SwiftUI gesture. The strip
+/// lives in an overlay on the page's scroll view, and a SwiftUI
+/// `DragGesture` there loses the touch sequence to the scroll view's
+/// pan as soon as the finger moves: the touch-down callback still
+/// fires (so tap-to-jump kept working), but the gesture is then
+/// cancelled, and a cancelled drag delivers no further `onChanged`
+/// and no `onEnded` — so during a slide no letter was ever tracked
+/// and the emphasis wired to that state never appeared. (The same
+/// arbitration failure starved the multi-select sweep's SwiftUI
+/// drag; 1.9.18 fixed it the same way, by moving tracking to a
+/// UIKit recognizer.) Tracking here runs on a UIKit long-press
+/// recognizer installed on a plain view laid over the strip
+/// (`IndexScrubTouchView`): touches that start on the strip are
+/// hit-tested to that view, which is outside the scroll view's
+/// subtree, so its pan recognizer never sees them and the whole
+/// sequence — down, slide, up — reaches the tracker.
 struct AlphabetIndexBar: View {
     /// Letters in display order (A…Z or Z…A), "#" last.
     let letters: [String]
@@ -168,7 +185,10 @@ struct AlphabetIndexBar: View {
     var availableHeight: CGFloat = .infinity
     let onSelect: (String) -> Void
 
-    @State private var scrubbedLetter: String?
+    /// Index of the letter currently under the scrubbing finger,
+    /// nil when no scrub is in flight. Written only by the scrub
+    /// tracker, and the single value the emphasis renders from.
+    @State private var scrubbedIndex: Int?
     private static let defaultRowHeight: CGFloat = 13.5
 
     private var rowHeight: CGFloat {
@@ -182,43 +202,72 @@ struct AlphabetIndexBar: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(letters, id: \.self) { letter in
-                Text(letter)
-                    .font(.system(size: fontSize,
-                                  weight: scrubbedLetter == letter ? .bold : .semibold))
-                    .foregroundStyle(presentLetters.contains(letter)
-                                     ? Theme.accent : Theme.accent.opacity(0.3))
-                    .frame(width: 16, height: rowHeight)
-                    .contentShape(Rectangle())
-                    // While scrubbing, the letter under the finger
-                    // stands out — bolder and scaled up, Apple's
-                    // index-scrubbing language — so the current
-                    // letter reads at a glance. A scale effect is
-                    // used precisely because it takes no part in
-                    // layout: the rows keep their pitch, so the
-                    // tracked letter cannot shift under the finger.
-                    .scaleEffect(scrubbedLetter == letter ? 1.55 : 1)
-                    .zIndex(scrubbedLetter == letter ? 1 : 0)
-            }
-        }
-        .animation(.easeOut(duration: 0.12), value: scrubbedLetter)
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    guard let letter = letter(at: value.location.y),
-                          letter != scrubbedLetter else { return }
-                    scrubbedLetter = letter
-                    select(letter)
+        letterStack
+        #if os(iOS)
+            .overlay {
+                IndexScrubTouchView(rowHeight: rowHeight) { index in
+                    handleScrub(index)
                 }
-                .onEnded { _ in scrubbedLetter = nil }
-        )
+            }
+        #else
+            .gesture(scrubDragGesture)
+        #endif
     }
 
-    private func letter(at y: CGFloat) -> String? {
-        let index = Int(y / rowHeight)
-        guard letters.indices.contains(index) else { return nil }
-        return letters[index]
+    private var letterStack: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(letters.enumerated()), id: \.offset) { index, letter in
+                let isScrubbed = scrubbedIndex == index
+                Text(letter)
+                    .font(.system(size: fontSize, weight: isScrubbed ? .bold : .semibold))
+                    .foregroundStyle(isScrubbed ? .white
+                                     : presentLetters.contains(letter)
+                                     ? Theme.accent : Theme.accent.opacity(0.3))
+                    .frame(width: 16, height: rowHeight)
+                    // The scrubbed letter sits on a filled accent
+                    // disc — white on accent, the system index
+                    // bar's magnification language — so the current
+                    // letter reads at a glance. The disc is a
+                    // background and the enlargement a scale
+                    // effect: neither takes part in layout, so the
+                    // rows keep their pitch, the strip's geometry
+                    // is untouched, and the tracked letter cannot
+                    // shift under the finger. There is deliberately
+                    // no animation on the emphasis: it applies on
+                    // the first frame after the tracker reports
+                    // the letter, with no interpolation to starve
+                    // mid-scrub (the 1.9.19 emphasis animated its
+                    // scale over 0.12 s, restarting on every
+                    // letter change).
+                    .background {
+                        if isScrubbed {
+                            Circle()
+                                .fill(Theme.accent)
+                                .frame(width: 24, height: 24)
+                        }
+                    }
+                    .scaleEffect(isScrubbed ? 1.15 : 1)
+                    .zIndex(isScrubbed ? 1 : 0)
+            }
+        }
+    }
+
+    /// Feeds one scrub-tracker report into the bar: the index of
+    /// the letter under the finger while a scrub is in flight
+    /// (clamped to the strip — a finger sliding past either end
+    /// keeps the nearest end letter), or nil when the touch ends.
+    /// A new letter becomes the emphasized one and is selected
+    /// (jump + haptic); a report for the letter already emphasized
+    /// is a no-op.
+    private func handleScrub(_ index: Int?) {
+        guard let index, !letters.isEmpty else {
+            scrubbedIndex = nil
+            return
+        }
+        let clamped = min(max(index, 0), letters.count - 1)
+        guard clamped != scrubbedIndex else { return }
+        scrubbedIndex = clamped
+        select(letters[clamped])
     }
 
     private func select(_ letter: String) {
@@ -228,4 +277,99 @@ struct AlphabetIndexBar: View {
         #endif
         onSelect(letter)
     }
+
+    #if !os(iOS)
+    /// Fallback scrub tracking for non-iOS builds (the bar is
+    /// iOS-only in the app today; this keeps the type complete on
+    /// macOS, where no scroll-view pan competes with a SwiftUI
+    /// drag for the touch sequence).
+    private var scrubDragGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                handleScrub(Int(value.location.y / rowHeight))
+            }
+            .onEnded { _ in handleScrub(nil) }
+    }
+    #endif
 }
+
+#if os(iOS)
+/// The index strip's scrub tracker: a transparent UIKit view laid
+/// over the letter stack, carrying ONE
+/// `UILongPressGestureRecognizer` with a zero minimum duration.
+/// The recognizer begins on touch-down and keeps reporting the
+/// finger's position as it slides, which is the full scrub
+/// sequence; because the view owns the touches that start on the
+/// strip (they hit-test to it, outside the scroll view's
+/// subtree), the scroll view's pan recognizer can never take the
+/// sequence over — the failure that starved the previous SwiftUI
+/// `DragGesture` implementation. Reports go to the bar's
+/// `onScrub`: the letter index under the finger (its y divided
+/// by the row pitch), or nil when the touch ends, is cancelled,
+/// or fails. `updateUIView` re-points the coordinator at the
+/// latest closure and pitch on every render, so a scrub in
+/// flight always acts on current values.
+private struct IndexScrubTouchView: UIViewRepresentable {
+    let rowHeight: CGFloat
+    let onScrub: (Int?) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(frame: .zero)
+        view.backgroundColor = .clear
+        context.coordinator.takeValues(from: self)
+        context.coordinator.attach(to: view)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.takeValues(from: self)
+    }
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        coordinator.detach()
+    }
+
+    final class Coordinator: NSObject {
+        private var rowHeight: CGFloat = 1
+        private var onScrub: ((Int?) -> Void)?
+        private var recognizer: UILongPressGestureRecognizer?
+
+        func takeValues(from view: IndexScrubTouchView) {
+            rowHeight = view.rowHeight
+            onScrub = view.onScrub
+        }
+
+        func attach(to view: UIView) {
+            let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(handlePress(_:)))
+            recognizer.minimumPressDuration = 0
+            recognizer.allowableMovement = .greatestFiniteMagnitude
+            view.addGestureRecognizer(recognizer)
+            self.recognizer = recognizer
+        }
+
+        func detach() {
+            if let recognizer, let view = recognizer.view {
+                view.removeGestureRecognizer(recognizer)
+            }
+            recognizer = nil
+        }
+
+        @objc private func handlePress(_ recognizer: UILongPressGestureRecognizer) {
+            switch recognizer.state {
+            case .began, .changed:
+                guard let view = recognizer.view else { return }
+                let y = recognizer.location(in: view).y
+                onScrub?(Int(y / rowHeight))
+            case .ended, .cancelled, .failed:
+                onScrub?(nil)
+            default:
+                break
+            }
+        }
+    }
+}
+#endif

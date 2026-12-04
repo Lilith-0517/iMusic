@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.10.1 - 2026-12-04
+
+### Fixed
+
+- **iOS**: While scrubbing the A–Z index strip, the letter under the finger now actually stands out — white and bold on a filled accent disc. The emphasis added in 1.9.19 never appeared on device: the strip's scrub tracking was a SwiftUI drag gesture in the scroll view's overlay, and the scroll view's pan took the touch sequence over as soon as the finger moved, cancelling the gesture before it could track any letter (tap-to-jump, which only needs the touch-down callback, kept working). Tracking now runs on a UIKit recognizer laid over the strip — the approach that already fixed the same arbitration failure for multi-select sweeping in 1.9.18 — and the emphasis itself is instant instead of an animation that restarted on every letter change. The strip's fixed position, size and pitch are unchanged.
+
+---
+
+### 修复
+
+- **iOS**：滑动字母索引条时，手指下的字母现在会真正凸显——主题色圆盘上白字加粗。1.9.19 加的凸显在真机上从未出现：索引条的滑动追踪用的是滚动视图浮层里的 SwiftUI 拖拽手势，手指一动，滚动视图的平移就把触摸序列抢走、手势被取消，滑动途中一个字母都追踪不到（点按跳转只需要按下那一下的回调，所以一直正常）。追踪现改由盖在索引条上的 UIKit 识别器承担——与 1.9.18 修复多选连选同一类手势仲裁问题的办法相同；凸显本身也改为即时呈现，不再用每次换字母就重启的动画。索引条固定的位置、大小与字距不变。
+
 ## 1.10.0 - 2026-12-04
 
 ### Added
