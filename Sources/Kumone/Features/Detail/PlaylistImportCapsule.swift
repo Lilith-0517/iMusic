@@ -1,19 +1,21 @@
 import SwiftUI
 
-/// The floating Liquid Glass capsule that tracks a background
-/// playlist import. It lives on the **target collection's page
-/// only** — each of the two collection pages renders it for its own
+/// The compact progress row for a background playlist import. It
+/// lives **inside the target collection page's header block**,
+/// under the cover / title / play-buttons row, at the header's own
+/// width and type scale (the meta line's 12.5 pt) — no floating
+/// card. Each of the two collection pages renders it for its own
 /// collection, and it renders nothing while the manager's active
-/// (or finished-but-undismissed) job targets any other collection,
-/// so import UI never floats over unrelated pages. While the
-/// import runs it shows the target, the processed / total count,
-/// and a thin progress bar; when the import finishes it switches
-/// to the result summary, which stays on the target page until
-/// dismissed, with the failed songs one tap away in
-/// `PlaylistImportResultView`. Closing the finished capsule clears
-/// the manager back to idle.
-struct PlaylistImportCapsule: View {
-    /// The collection whose page is hosting this capsule.
+/// (or finished-but-undismissed) job targets any other collection.
+/// While the import runs it is one small line — 正在导入， the
+/// processed / total count, the current song in secondary text, a
+/// small ✕ to cancel — over a hairline progress bar; when the
+/// import finishes the same spot becomes the result summary,
+/// which stays until dismissed, with the failed songs one tap
+/// away in `PlaylistImportResultView`. Closing the finished row
+/// clears the manager back to idle.
+struct PlaylistImportHeaderProgress: View {
+    /// The collection whose page is hosting this row.
     let target: LocalCollectionTarget
 
     @ObservedObject private var manager = PlaylistImportManager.shared
@@ -26,9 +28,9 @@ struct PlaylistImportCapsule: View {
                 case .idle:
                     EmptyView()
                 case .running:
-                    runningCapsule
+                    runningRow
                 case .finished:
-                    finishedCapsule
+                    finishedRow
                 }
             }
         }
@@ -42,84 +44,88 @@ struct PlaylistImportCapsule: View {
         }
     }
 
-    private var runningCapsule: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 8) {
-                Text("正在导入到「\(manager.targetName)」")
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
-                Spacer()
-                Text("\(manager.doneCount) / \(manager.totalCount)")
-                    .font(.system(size: 12, weight: .medium))
+    private var progressFraction: CGFloat {
+        CGFloat(manager.doneCount) / CGFloat(max(manager.totalCount, 1))
+    }
+
+    private var runningRow: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Text("正在导入")
+                    .font(.system(size: 12.5, weight: .semibold))
+                Text("· \(manager.doneCount) / \(manager.totalCount)")
+                    .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
+                if !manager.currentTitle.isEmpty {
+                    Text(manager.currentTitle)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
                 Button {
                     manager.cancel()
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16))
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("取消导入")
             }
-            ProgressView(value: Double(manager.doneCount), total: Double(max(manager.totalCount, 1)))
-                .progressViewStyle(.linear)
-            if !manager.currentTitle.isEmpty {
-                Text(manager.currentTitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            // A hairline bar at the header's scale: a whisper of
+            // secondary for the track, the accent for the fill.
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.secondary.opacity(0.18))
+                    Capsule()
+                        .fill(Theme.accent)
+                        .frame(width: geometry.size.width * progressFraction)
+                }
             }
+            .frame(height: 3)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 11)
-        .compatGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        // The same whisper of a shadow the pinned search capsule uses.
-        .shadow(color: .black.opacity(0.08), radius: 6, y: 1)
     }
 
-    private var finishedCapsule: some View {
-        HStack(spacing: 8) {
+    private var finishedRow: some View {
+        HStack(spacing: 6) {
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 16))
+                .font(.system(size: 13))
                 .foregroundStyle(.green)
             if let outcome = manager.outcome {
                 Text("已导入 \(outcome.imported.count) 首 · 已跳过 \(outcome.skippedCount) 首")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 12.5, weight: .medium))
                     .lineLimit(1)
                 if !outcome.failures.isEmpty {
                     Button("未找到 \(outcome.failures.count) 首") {
                         showResult = true
                     }
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(Theme.accent)
                     .buttonStyle(.plain)
                 }
             }
-            Spacer()
+            Spacer(minLength: 4)
             Button {
                 manager.dismissResult()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 24, height: 24)
-                    .background(.ultraThinMaterial, in: Circle())
+                    .frame(width: 20, height: 20)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("关闭")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .compatGlass(in: Capsule())
-        .shadow(color: .black.opacity(0.08), radius: 6, y: 1)
     }
 }
 
 /// The import result list — imported / skipped / failed counts and
 /// every song no source could serve, by name. This is the same
 /// content the import sheet used to trap her on; it now lives here,
-/// one tap from the finished capsule.
+/// one tap from the finished header row.
 struct PlaylistImportResultView: View {
     let outcome: PlaylistImportOutcome
     let target: LocalCollectionTarget

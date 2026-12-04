@@ -54,10 +54,18 @@ struct LocalPlaylistDetailView: View {
                     // buttons) away, leaving just the nav bar and the
                     // plain list; exiting brings it back.
                     if !isSelecting {
-                        header(playlist)
-                            .padding(.horizontal, Theme.Layout.contentInset)
-                            .padding(.top, 16)
-                            .transition(.opacity)
+                        VStack(alignment: .leading, spacing: 12) {
+                            header(playlist)
+                            // A background import into this playlist
+                            // reports inline here, in the header
+                            // block — nowhere else in the app.
+                            if importManager.target == .playlist(playlistID), importManager.phase != .idle {
+                                PlaylistImportHeaderProgress(target: .playlist(playlistID))
+                            }
+                        }
+                        .padding(.horizontal, Theme.Layout.contentInset)
+                        .padding(.top, 16)
+                        .transition(.opacity)
                     }
                     if playlist.tracks.isEmpty {
                         EmptyStateView(icon: "music.note.list", title: "歌单还是空的",
@@ -94,13 +102,6 @@ struct LocalPlaylistDetailView: View {
         .safeAreaInset(edge: .bottom) {
             if isSelecting {
                 selectActionBar
-            } else if importManager.target == .playlist(playlistID), importManager.phase != .idle {
-                // A background import into this playlist reports
-                // here, on its own page — nowhere else in the app.
-                PlaylistImportCapsule(target: .playlist(playlistID))
-                    .padding(.horizontal, Theme.Layout.contentInset)
-                    .padding(.vertical, 8)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         // Multi-select owns the bottom of the screen: the tab bar

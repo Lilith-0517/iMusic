@@ -5,7 +5,7 @@ import SwiftUI
 /// fetches the source list here, so a bad link or an empty list is
 /// reported in place — and then hands the job to
 /// `PlaylistImportManager`, which runs the import in the background
-/// (see `PlaylistImportCapsule` for its progress display). Starting
+/// (see `PlaylistImportHeaderProgress` for its progress display). Starting
 /// an import confirms with a single 已开始导入 alert and dismisses;
 /// opening this sheet while an import is already running shows that
 /// import's progress instead of the start form.
@@ -45,7 +45,7 @@ struct PlaylistImportView: View {
                 dismiss()
             }
         } message: {
-            Text("歌单会在后台慢慢导入，底部会显示进度，可以先去做别的。")
+            Text("歌单会在后台慢慢导入，可以先去做别的；回到目标歌单页，顶部会显示进度。")
         }
         .onDisappear { model.cancel() }
     }
@@ -94,6 +94,7 @@ struct PlaylistImportView: View {
                     Text("文本").tag(PlaylistImportModel.Mode.text)
                 }
                 .pickerStyle(.segmented)
+                .settingsCardRowBackground()
             }
             switch model.mode {
             case .link:
@@ -104,6 +105,7 @@ struct PlaylistImportView: View {
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         #endif
+                        .settingsCardRowBackground()
                 } footer: {
                     Text("支持分享文本里带的链接、歌单 ID；会读取来源歌单的全部歌曲，再逐首在各平台匹配可播放的版本。")
                 }
@@ -115,6 +117,7 @@ struct PlaylistImportView: View {
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         #endif
+                        .settingsCardRowBackground()
                 } footer: {
                     Text("每行一首，格式「歌名 - 歌手」，也可以只写歌名。")
                 }
@@ -124,6 +127,7 @@ struct PlaylistImportView: View {
                     Text(error)
                         .foregroundStyle(.red)
                         .font(.system(size: 13))
+                        .settingsCardRowBackground()
                 }
             }
             Section {
@@ -145,10 +149,15 @@ struct PlaylistImportView: View {
                     }
                 }
                 .disabled(model.isFetching)
+                .settingsCardRowBackground()
             } footer: {
                 Text("逐首搜索并验证可播放音源，优先原唱、有歌词、音质高的版本；开始后会在后台导入，不用停在这个页面等。已有的歌会自动跳过。")
             }
         }
+        // The app's unified sheet system (the same inversion 我的
+        // and 设置 use): white page, light-gray blocks — not the
+        // grouped form's gray page with white cards.
+        .settingsPageBackground()
     }
 }
 

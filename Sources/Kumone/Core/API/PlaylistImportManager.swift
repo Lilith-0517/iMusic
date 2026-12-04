@@ -6,9 +6,9 @@ import Foundation
 /// hands them here, and this manager runs the import as an
 /// unstructured task that outlives the sheet — she can close the
 /// sheet, switch tabs, go do anything else, and the import keeps
-/// going. Progress and the final outcome live here so the progress
-/// capsule (`PlaylistImportCapsule`) can render them on the target
-/// collection's page whenever she returns to it.
+/// going. Progress and the final outcome live here so the header
+/// progress row (`PlaylistImportHeaderProgress`) can render them in
+/// the target collection page's header whenever she returns to it.
 ///
 /// One import at a time: a second start while one is running is
 /// refused, and the import sheet shows the running import's progress

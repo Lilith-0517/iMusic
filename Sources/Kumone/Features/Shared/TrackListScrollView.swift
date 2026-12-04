@@ -121,22 +121,29 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
                         // can tighten to fit. The spacers don't
                         // hit-test, so row touches along the trailing
                         // edge still land on the rows except on the
-                        // strip itself. The stack spans the full
-                        // frame, so it must align its children to the
-                        // trailing edge explicitly — the default
-                        // center alignment would park the strip in
-                        // the middle of the screen.
+                        // strip itself. The horizontal claim needs
+                        // its own spacer: a stack is only as wide as
+                        // its widest child, so the vertical stack on
+                        // its own is strip-width, and the full-width
+                        // frame wrapper centered that narrow stack
+                        // mid-screen no matter what alignment the
+                        // stack itself used — the leading spacer is
+                        // what actually pushes the strip out to the
+                        // trailing edge.
                         let regionHeight = max(
                             geometry.size.height - indexTopInset - effectiveIndexBottomInset, 0)
                         if let indexView = indexOverlay(proxy, regionHeight) {
-                            VStack(alignment: .trailing, spacing: 0) {
-                                Spacer()
-                                    .frame(height: indexTopInset)
+                            HStack(spacing: 0) {
                                 Spacer(minLength: 0)
-                                indexView
-                                Spacer(minLength: 0)
-                                Spacer()
-                                    .frame(height: effectiveIndexBottomInset)
+                                VStack(spacing: 0) {
+                                    Spacer()
+                                        .frame(height: indexTopInset)
+                                    Spacer(minLength: 0)
+                                    indexView
+                                    Spacer(minLength: 0)
+                                    Spacer()
+                                        .frame(height: effectiveIndexBottomInset)
+                                }
                             }
                             .frame(width: geometry.size.width, height: geometry.size.height)
                         }

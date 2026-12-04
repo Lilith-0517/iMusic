@@ -240,10 +240,12 @@ public struct IOSMainWindow: View {
         }
     }
 
-    /// Attach the bottom mini-player accessory only when something is playing.
-    /// Leaving the modifier on with empty content still renders an empty,
-    /// translucent accessory platter above the tab bar when idle (#35), so we
-    /// apply it conditionally.
+    /// The bottom mini-player accessory: its content shows while
+    /// something is playing and empties while a page claims the
+    /// bottom of the screen (multi-select — see ChromeVisibility),
+    /// whatever host that page has (tab push, modal sheet, any other
+    /// presentation). The modifier applying it never comes and goes;
+    /// see `MiniPlayerAccessoryModifier` for why.
     @available(iOS 26.0, *)
     private var iOS26TabInterface: some View {
         iOS26TabView
@@ -252,16 +254,11 @@ public struct IOSMainWindow: View {
             // single identity across the hasCurrentTrack toggle. An if/else here
             // churns the TabView identity, which detaches the accessory's
             // matchedTransitionSource and makes the now-playing zoom anchor at
-            // the screen centre (#57); not applying it when idle keeps the empty
-            // accessory platter gone (#35).
+            // the screen centre (#57). The same single identity has
+            // to hold for the ChromeVisibility toggle too, so the
+            // flag only empties the accessory's content (an empty
+            // accessory collapses the platter, #35).
             .modifier(MiniPlayerAccessoryModifier(
-                // The accessory answers to ChromeVisibility at its
-                // source, not only to the tab bar's visibility: a
-                // page in multi-select hides the mini player no
-                // matter how it is hosted (tab push, modal sheet,
-                // any other presentation), because the flag removes
-                // the accessory itself rather than asking a toolbar
-                // in some stack to hide it.
                 isActive: player.hasCurrentTrack && !chromeVisibility.isBottomChromeHidden,
                 transitionNamespace: nowPlayingTransition,
                 colorScheme: resolvedColorScheme
@@ -432,17 +429,24 @@ private struct MiniPlayerAccessoryModifier: ViewModifier {
     let transitionNamespace: Namespace.ID
     let colorScheme: ColorScheme
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        if isActive {
-            content.tabViewBottomAccessory {
+        // The accessory modifier is applied unconditionally; only its
+        // content answers to `isActive` (empty content collapses the
+        // platter). Branching on `isActive` at this level instead —
+        // accessory modifier present or absent — changes the whole
+        // tab interface's structural identity, which tears down and
+        // rebuilds every tab's navigation stack and wipes the state
+        // of any page on it: entering multi-select flipped the
+        // ChromeVisibility term of `isActive`, the pushed collection
+        // page was recreated with its selection state reset, and
+        // select mode never rendered.
+        content.tabViewBottomAccessory {
+            if isActive {
                 IOSMiniPlayerAccessory(transitionNamespace: transitionNamespace)
                     // Pin the scheme so the search-active tab environment
                     // doesn't flip the bar's text to white (#31).
                     .environment(\.colorScheme, colorScheme)
             }
-        } else {
-            content
         }
     }
 }

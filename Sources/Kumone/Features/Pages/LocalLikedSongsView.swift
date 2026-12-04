@@ -52,10 +52,18 @@ struct LocalLikedSongsView: View {
                 // buttons) away, leaving just the nav bar and the
                 // plain list; exiting brings it back.
                 if !isSelecting {
-                    header
-                        .padding(.horizontal, Theme.Layout.contentInset)
-                        .padding(.top, 16)
-                        .transition(.opacity)
+                    VStack(alignment: .leading, spacing: 12) {
+                        header
+                        // A background import into this collection
+                        // reports inline here, in the header block —
+                        // nowhere else in the app.
+                        if importManager.target == .likedSongs, importManager.phase != .idle {
+                            PlaylistImportHeaderProgress(target: .likedSongs)
+                        }
+                    }
+                    .padding(.horizontal, Theme.Layout.contentInset)
+                    .padding(.top, 16)
+                    .transition(.opacity)
                 }
                 if account.localLikedTracks.isEmpty {
                     EmptyStateView(icon: "heart", title: "还没有喜欢的歌曲",
@@ -84,13 +92,6 @@ struct LocalLikedSongsView: View {
         .safeAreaInset(edge: .bottom) {
             if isSelecting {
                 selectActionBar
-            } else if importManager.target == .likedSongs, importManager.phase != .idle {
-                // A background import into this collection reports
-                // here, on its own page — nowhere else in the app.
-                PlaylistImportCapsule(target: .likedSongs)
-                    .padding(.horizontal, Theme.Layout.contentInset)
-                    .padding(.vertical, 8)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         // Multi-select owns the bottom of the screen: the tab bar

@@ -68,7 +68,7 @@ struct LocalCollectionEditView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
-                    .listRowBackground(Color.clear)
+                    .settingsCardRowBackground()
                 }
                 Section("名称") {
                     if isLiked {
@@ -80,11 +80,17 @@ struct LocalCollectionEditView: View {
                                 .font(.system(size: 12))
                                 .foregroundStyle(.tertiary)
                         }
+                        .settingsCardRowBackground()
                     } else {
                         TextField("歌单名称", text: $nameText)
+                            .settingsCardRowBackground()
                     }
                 }
             }
+            // The app's unified sheet system (the same inversion
+            // 我的 and 设置 use): white page, light-gray blocks —
+            // not the grouped form's gray page with white cards.
+            .settingsPageBackground()
             .navigationTitle("编辑")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

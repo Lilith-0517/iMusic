@@ -7,6 +7,30 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.4 - 2026-12-04
+
+### Fixed
+
+- **iOS**: Multi-select on the local playlist and 「喜欢」 pages never engaged in 1.9.3 — tapping 多选管理 flashed the screen once and the page settled back untouched. The tab view's mini-player accessory modifier was itself applied conditionally on the ChromeVisibility flag, so entering multi-select changed the whole tab interface's structural identity and rebuilt it, wiping the pushed page's state (the torn-down page's disappear also cleared the flag, restoring the chrome); the accessory is now always mounted and only its content empties while the flag is up, so the mini player still hides in any host and select mode renders.
+- **iOS**: The A–Z index strip sat in the middle of the screen instead of on the trailing edge: the vertical centering stack is only as wide as its widest child (the strip), so the full-width frame around it centered that narrow stack no matter what alignment the stack itself used. A leading spacer now claims the width and pushes the strip out to the right edge; its vertical centering in the track-rows viewport is unchanged.
+
+### Improved
+
+- **iOS**: The import progress indicator moved into the target collection page's header block as a compact inline row （正在导入 · processed / total, the current song, a hairline progress bar; the finished summary takes the same spot) — the large floating capsule in the page's bottom inset is gone.
+- **iOS**: The 导入歌单 and 编辑 popups now use the app's unified sheet system — white page background with light-gray content blocks — matching 我的 and 设置， instead of the grouped form's gray page with white cards.
+
+---
+
+### 修复
+
+- **iOS**：1.9.3 里本地歌单与「喜欢」页面的多选完全打不开——点「多选管理」后屏幕闪一下，页面就复位成普通状态。原因是标签视图的迷你播放条附件本身按 ChromeVisibility 开关条件性地挂载：进入多选时开关一翻转，整个标签界面的结构身份随之改变、被整体重建，压栈页面的状态被清零（被拆掉的旧页面消失时还顺手清掉了开关，底部栏又恢复显示）。现在附件常驻挂载，只有其内容随开关清空——迷你播放条在任何打开方式下照常隐藏，多选也能正常打开。
+- **iOS**：字母索引条停在屏幕中间而不是右边缘：竖向居中用的栈宽度只取决于它最宽的子视图（就是索引条本身），外层全宽 frame 便把这条窄栈居中放置，栈自身的对齐方式不起任何作用。现在由一个前导弹性 spacer 撑满宽度，把索引条真正推到右边缘；其在歌曲行区域内的垂直居中不变。
+
+### 改进
+
+- **iOS**：导入进度移进目标歌单页的页眉（基础信息）区域，变成一行紧凑的内嵌行（正在导入 · 已处理 / 总数、当前歌曲、发丝进度条；完成后的汇总也出现在同一位置），页面底部悬浮的大胶囊去掉。
+- **iOS**：「导入歌单」与「编辑」两个弹窗改用 App 统一的弹窗体系（白底、浅灰内容块），与「我的」「设置」一致，不再是分组表单的灰底白卡。
+
 ## 1.9.3 - 2026-12-04
 
 ### Added
