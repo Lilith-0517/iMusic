@@ -18,6 +18,10 @@ final class SearchViewModel: ObservableObject {
     /// their results play through the LX engine / unblock providers.
     @Published var platform: TrackPlatform = .netease
     @Published var songs: [Track] = []
+    /// Set when a platform search request itself failed (as opposed to
+    /// succeeding with no matches), so the UI can show a failure state
+    /// instead of claiming there were no results.
+    @Published var searchFailed = false
     @Published var artists: [ArtistSummary] = []
     @Published var albums: [AlbumSummary] = []
     @Published var playlists: [PlaylistSummary] = []
@@ -48,6 +52,7 @@ final class SearchViewModel: ObservableObject {
         generation &+= 1
         loadedTabs.removeAll()
         loadingTabs.removeAll()
+        searchFailed = false
         songs = []
         artists = []
         albums = []
@@ -68,10 +73,17 @@ final class SearchViewModel: ObservableObject {
         // A failed request leaves the tab unloaded so submitting again retries
         // instead of keeping an empty result for this query.
         if platform != .netease {
-            let result = try? await PlatformSearchService.searchSongs(
-                platform: platform, keywords: trimmed, limit: tab == .songs ? 100 : 30)
-            guard generation == requestGeneration else { return }
-            if let result { songs = result } else { loadedTabs.remove(tab) }
+            do {
+                let result = try await PlatformSearchService.searchSongs(
+                    platform: platform, keywords: trimmed, limit: tab == .songs ? 100 : 30)
+                guard generation == requestGeneration else { return }
+                songs = result
+                searchFailed = false
+            } catch {
+                guard generation == requestGeneration else { return }
+                searchFailed = true
+                loadedTabs.remove(tab)
+            }
             return
         }
         switch tab {
@@ -259,7 +271,22 @@ struct SearchView: View {
     @ViewBuilder
     private var tabContent: some View {
         if model.platform != .netease {
-            if model.songs.isEmpty {
+            if model.songs.isEmpty, model.searchFailed {
+                VStack(spacing: 14) {
+                    EmptyStateView(
+                        icon: "wifi.exclamationmark",
+                        title: "搜索失败",
+                        subtitle: "服务器没有返回结果，可能被临时限流，请稍后重试"
+                    )
+                    Button {
+                        Task { await model.load(tab: model.tab) }
+                    } label: {
+                        Text("重试")
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .frame(minHeight: 300)
+            } else if model.songs.isEmpty {
                 EmptyStateView(icon: "magnifyingglass", title: "没有找到相关结果")
                     .frame(minHeight: 300)
             } else {

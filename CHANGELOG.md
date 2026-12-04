@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.10.5 - 2026-12-04
+
+### Fixed
+
+- **QQ search**: QQ's anonymous search is currently risk-controlled — most requests are answered with an empty refusal (req code 2001, a zero result count and a fuzzed result estimate) instead of results, and the app presented that refusal as "no results found". QQ search now retries the primary request, automatically falls back to the smartbox suggestion endpoint with each hit enriched to full song metadata when the primary stays refused, and only reports a genuine no-match when the server really has none; a search the server would not answer at all now shows a failure state with a retry button instead of claiming there were no results.
+
+---
+
+### 修复
+
+- **QQ 搜索**：QQ 的匿名搜索目前被风控——大多数请求只会拿到空的拒绝响应（req code 2001、结果数为 0、结果估算被模糊化）而不是搜索结果，App 此前把这种拒绝显示成了「没有找到相关结果」。现在 QQ 搜索会先重试主接口；主接口持续被拒时，自动改走 smartbox 建议接口并逐首补全歌曲信息；只有服务器确实没有匹配时才显示无结果；完全问不到结果时，改为显示带重试按钮的搜索失败状态，不再冒充无结果。
+
 ## 1.10.4 - 2026-12-04
 
 ### Fixed

@@ -99,7 +99,53 @@ enum PlatformSearchService {
 
     // MARK: - QQ Music
 
+    /// QQ's anonymous mobile search is risk-controlled: verified live
+    /// on 2026-12-04, most requests from a flagged egress get a polite
+    /// refusal instead of results — HTTP 200 with `req.code` 2001 (or
+    /// code 0 over an empty skeleton), every item array empty,
+    /// `meta.sum` 0 and a fuzzed, wildly wrong `estimate_sum`. Only
+    /// about one request in twenty was answered genuinely. The refusal
+    /// used to flow through the parser as an empty list, so the UI
+    /// claimed "no results" for songs that plainly exist. Strategy:
+    /// retry the primary a few times (a mildly rate-limited client
+    /// does get through), then fall back to the smartbox suggestion
+    /// endpoint — which still answers anonymously — with each hit
+    /// enriched to full song metadata via `fcg_play_single_song`. A
+    /// genuine no-hit (sum 0 AND estimate_sum 0) is the only response
+    /// allowed to surface as an empty result; a refusal the fallback
+    /// cannot rescue throws, so the UI can show an honest failure.
+    private enum QQSearchOutcome {
+        case results([Track])
+        case genuineEmpty
+        case refused
+    }
+
     private static func searchQQ(_ keywords: String, limit: Int) async throws -> [Track] {
+        var sawRefusal = false
+        for attempt in 0 ..< 3 {
+            if attempt > 0 {
+                try? await Task.sleep(nanoseconds: 600_000_000)
+            }
+            guard let outcome = try? await searchQQPrimary(keywords, limit: limit) else {
+                sawRefusal = true
+                continue
+            }
+            switch outcome {
+            case .results(let tracks):
+                return tracks
+            case .genuineEmpty:
+                return []
+            case .refused:
+                sawRefusal = true
+            }
+        }
+        let fallback = (try? await searchQQSmartbox(keywords, limit: limit)) ?? []
+        if !fallback.isEmpty { return fallback }
+        if sawRefusal { throw AudioSourceProviderError.invalidResponse }
+        return []
+    }
+
+    private static func searchQQPrimary(_ keywords: String, limit: Int) async throws -> QQSearchOutcome {
         let body: [String: Any] = [
             "comm": ["ct": "19", "cv": "1859", "uin": "0"],
             "req": [
@@ -126,36 +172,88 @@ enum PlatformSearchService {
               let bodyObject = data["body"] as? [String: Any],
               let list = bodyObject["item_song"] as? [[String: Any]]
         else { throw AudioSourceProviderError.invalidResponse }
-        return list.compactMap { item in
-            guard let mid = item["mid"] as? String, !mid.isEmpty,
-                  let name = (item["title"] as? String) ?? (item["name"] as? String)
-            else { return nil }
-            let singers = (item["singer"] as? [[String: Any]] ?? []).compactMap { singer in
-                (singer["name"] as? String).map { ArtistRef(id: 0, name: cleaned($0)) }
-            }
-            let album = item["album"] as? [String: Any]
-            let albumMid = album?["mid"] as? String
-            let picUrl = albumMid.map {
-                "https://y.gtimg.cn/music/photo_new/T002R300x300M000\($0).jpg"
-            }
-            let mediaMid = (item["file"] as? [String: Any])?["media_mid"] as? String
-            let payPlay = (item["pay"] as? [String: Any]).flatMap { intValue($0["pay_play"]) }
-            return Track(
-                id: Track.foreignID(platform: .qq, platformID: mid),
-                name: cleaned(name),
-                artists: singers,
-                album: AlbumRef(
-                    id: intValue(album?["id"]) ?? 0,
-                    name: cleaned(album?["name"] as? String ?? ""),
-                    picUrl: picUrl
-                ),
-                durationMS: (intValue(item["interval"]) ?? 0) * 1_000,
-                platform: .qq,
-                platformID: mid,
-                platformExtraID: mediaMid,
-                platformPaid: payPlay.map { $0 != 0 }
-            )
+        if !list.isEmpty {
+            return .results(list.compactMap { qqTrack(from: $0) })
         }
+        // Empty item list: a refusal carries a non-zero code, or an
+        // estimate claiming matches exist that were not returned. A
+        // genuine no-hit reports zero for both.
+        let code = intValue(req["code"]) ?? 0
+        let meta = data["meta"] as? [String: Any]
+        let estimate = intValue(meta?["estimate_sum"]) ?? 0
+        return (code != 0 || estimate > 0) ? .refused : .genuineEmpty
+    }
+
+    /// Fallback for when the primary search stays refused: QQ's
+    /// smartbox suggestion endpoint still answers anonymously
+    /// (verified live 2026-12-04), but its song hits carry only
+    /// mid/name/singer, so each one is enriched through the same
+    /// `fcg_play_single_song` payload the playback resolver and the
+    /// comment service already rely on.
+    private static func searchQQSmartbox(_ keywords: String, limit: Int) async throws -> [Track] {
+        let url = "https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg"
+            + "?key=\(encode(keywords))&format=json"
+        let object = try await jsonObject(url: url, userAgent: "Mozilla/5.0", referer: "https://y.qq.com")
+        guard let data = object["data"] as? [String: Any],
+              let song = data["song"] as? [String: Any],
+              let items = song["itemlist"] as? [[String: Any]]
+        else { return [] }
+        var seen = Set<String>()
+        let mids = items.compactMap { $0["mid"] as? String }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+        var tracks: [Track] = []
+        for mid in mids.prefix(limit) {
+            if let track = await qqEnrichedTrack(mid: mid) {
+                tracks.append(track)
+            }
+        }
+        return tracks
+    }
+
+    private static func qqEnrichedTrack(mid: String) async -> Track? {
+        let urlString = "https://c.y.qq.com/v8/fcg-bin/fcg_play_single_song.fcg"
+            + "?songmid=\(mid)&format=json&g_tk=5381&loginUin=0&hostUin=0"
+            + "&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq&needNewCode=0"
+        var request = URLRequest(url: URL(string: urlString)!)
+        request.timeoutInterval = 10
+        request.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer")
+        guard let object = try? await jsonObject(request: request),
+              let song = (object["data"] as? [[String: Any]])?.first
+        else { return nil }
+        return qqTrack(from: song)
+    }
+
+    /// One QQ song payload → Track. The search response's `item_song`
+    /// entries and the `fcg_play_single_song` payload share this shape.
+    private static func qqTrack(from item: [String: Any]) -> Track? {
+        guard let mid = item["mid"] as? String, !mid.isEmpty,
+              let name = (item["title"] as? String) ?? (item["name"] as? String)
+        else { return nil }
+        let singers = (item["singer"] as? [[String: Any]] ?? []).compactMap { singer in
+            (singer["name"] as? String).map { ArtistRef(id: 0, name: cleaned($0)) }
+        }
+        let album = item["album"] as? [String: Any]
+        let albumMid = album?["mid"] as? String
+        let picUrl = albumMid.map {
+            "https://y.gtimg.cn/music/photo_new/T002R300x300M000\($0).jpg"
+        }
+        let mediaMid = (item["file"] as? [String: Any])?["media_mid"] as? String
+        let payPlay = (item["pay"] as? [String: Any]).flatMap { intValue($0["pay_play"]) }
+        return Track(
+            id: Track.foreignID(platform: .qq, platformID: mid),
+            name: cleaned(name),
+            artists: singers,
+            album: AlbumRef(
+                id: intValue(album?["id"]) ?? 0,
+                name: cleaned(album?["name"] as? String ?? ""),
+                picUrl: picUrl
+            ),
+            durationMS: (intValue(item["interval"]) ?? 0) * 1_000,
+            platform: .qq,
+            platformID: mid,
+            platformExtraID: mediaMid,
+            platformPaid: payPlay.map { $0 != 0 }
+        )
     }
 
     // MARK: - Migu
