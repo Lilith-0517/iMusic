@@ -7,6 +7,11 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.13 - 2026-12-04
+
+- 构建修复（定位中）：已确认编译失败出在字母索引条的脚手架改动上（配件、玻璃卡、歌词等改动均可正常编译）。本版先单独恢复索引条的冻结定位，统一生成随后一步恢复。
+- Build repair (isolating): the compile failure is confirmed to live in the index-strip scaffold changes (the accessory, glass-card and lyrics changes all compile). This build restores the strip's frozen positioning alone; the unified construction follows in the next step.
+
 ## 1.9.12 - 2026-12-04
 
 - 构建修复（诊断版）：字母索引条相关的脚手架改动（冻结定位与统一生成）暂时撤下以继续定位 1.9.8 起的编译失败，定位后恢复。其余内容与 1.9.8 / 1.9.9 条目一致。
