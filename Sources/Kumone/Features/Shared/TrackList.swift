@@ -662,12 +662,12 @@ struct TrackListView: View {
     @State private var suppressTapUntil = Date.distantPast
     #if os(iOS)
     /// The sweep's edge auto-scroll driver: holds the enclosing
-    /// `UIScrollView` (located by `EnclosingScrollViewFinder`)
+    /// `UIScrollView` (located by `SweepScrollViewBridge`)
     /// and the display link that scrolls it while the sweeping
     /// finger dwells at a window edge.
     @State private var sweepScroller = SweepAutoScroller()
     /// The sweeping finger's distance from the top of the scroll
-    /// view's visible window, refreshed by every drag event; the
+    /// view's visible window, refreshed by every press update; the
     /// auto-scroll tick reads it to choose a direction and speed
     /// while the finger holds still at an edge.
     @State private var sweepFingerWindowY: CGFloat?
@@ -695,26 +695,31 @@ struct TrackListView: View {
 
     /// The stack layout while multi-select is active: the rows in
     /// the selection coordinate space with their frame plumbing,
-    /// the long-press sweep gesture, and — on iOS — the finder
-    /// that locates the enclosing scroll view for the sweep's
-    /// edge auto-scroll, hung on the stack as its background (the
-    /// background fills the stack's frame, so the finder view's
-    /// frame anchors the list's coordinate space inside the
-    /// scroll content).
+    /// and — on iOS — the UIKit bridge hung on the stack as its
+    /// background (the background fills the stack's frame, so the
+    /// bridge view's frame anchors the list's coordinate space
+    /// inside the scroll content). The bridge locates the
+    /// enclosing scroll view for the sweep's edge auto-scroll and
+    /// installs the long-press recognizer that drives the sweep;
+    /// see `SweepScrollViewBridge`.
     private var selectionStack: some View {
         let stack = LazyVStack(spacing: rowSpacing) { rows(in: tracks.indices) }
             .coordinateSpace(name: Self.selectionCoordinateSpace)
             .onPreferenceChange(TrackRowFramePreferenceKey.self) { frames in
                 rowFrames = frames
             }
-            .gesture(dragSelectGesture)
             .onDisappear { endSweep() }
         #if os(iOS)
         return stack.background {
-            EnclosingScrollViewFinder { view, scrollView in
-                sweepScroller.anchorView = view
-                sweepScroller.scrollView = scrollView
-            }
+            SweepScrollViewBridge(
+                onFind: { view, scrollView in
+                    sweepScroller.anchorView = view
+                    sweepScroller.scrollView = scrollView
+                },
+                onPressBegan: { y in handleSweepPressBegan(atY: y) },
+                onPressChanged: { y in handleSweepPressChanged(atY: y) },
+                onPressEnded: { endSweep() }
+            )
         }
         #else
         return stack
@@ -777,15 +782,22 @@ struct TrackListView: View {
     // MARK: Drag select
 
     /// The multi-select sweep (Apple's edit-mode standard):
-    /// **long-press first, then drag**. A plain swipe never
-    /// satisfies the press — the finger moves off it — so the
-    /// swipe reaches the scroll view untouched and the list
-    /// scrolls normally while selecting, from anywhere on a row.
-    /// Only once the press has landed (the finger held still for
-    /// a beat) does the drag become a sweep: every row it crosses
+    /// **long-press first, then drag**. The press is a single
+    /// UIKit `UILongPressGestureRecognizer` on the enclosing
+    /// scroll view, installed by `SweepScrollViewBridge` — a
+    /// plain swipe never satisfies it (the finger moves off the
+    /// press, or lifts before it lands), so swipes reach the
+    /// scroll view untouched and the list scrolls exactly as
+    /// stock while selecting, from anywhere on a row. (The sweep
+    /// used to be a SwiftUI long-press-sequenced drag attached
+    /// to the list itself; a sequenced gesture competes with the
+    /// scroll view for every touch, and in the end the list
+    /// could neither scroll nor sweep.) Once the press lands,
+    /// the bridge disables scrolling and the recognizer's own
+    /// location updates drive the sweep: every row it crosses
     /// adopts the state implied by the row the press started on —
     /// selected if it started unselected, deselected if it
-    /// started selected — including when the drag reverses back
+    /// started selected — including when the finger reverses back
     /// over rows it already crossed. Both the row frames and the
     /// touch location live in the scroll content's own coordinate
     /// space, so the sweep follows the rows as they move; and
@@ -793,29 +805,26 @@ struct TrackListView: View {
     /// bottom edge of the window auto-scrolls the list (see
     /// `sweepAutoScrollTick`), the way Mail and Photos extend a
     /// sweep past the visible rows.
-    private var dragSelectGesture: some Gesture {
-        LongPressGesture(minimumDuration: 0.3)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.selectionCoordinateSpace)))
-            .onChanged { value in
-                switch value {
-                case .first:
-                    break
-                case .second(_, let drag):
-                    guard let drag else { return }
-                    handleSweepDrag(startY: drag.startLocation.y, currentY: drag.location.y)
-                }
-            }
-            .onEnded { _ in
-                endSweep()
-            }
+    #if os(iOS)
+    /// The bridge's press recognized on a row: the sweep anchors
+    /// where the finger rests.
+    private func handleSweepPressBegan(atY y: CGFloat) {
+        updateDragSelection(startY: y, currentY: y)
+        trackSweepFinger(currentY: y)
     }
 
-    private func handleSweepDrag(startY: CGFloat, currentY: CGFloat) {
-        updateDragSelection(startY: startY, currentY: currentY)
-        #if os(iOS)
-        trackSweepFinger(currentY: currentY)
-        #endif
+    /// The sweeping finger moved (the bridge's recognizer keeps
+    /// reporting its location): the sweep follows it, and the
+    /// edge auto-scroll keeps its window position fresh.
+    private func handleSweepPressChanged(atY y: CGFloat) {
+        if dragAnchorIndex == nil {
+            updateDragSelection(startY: y, currentY: y)
+        } else {
+            applyDragSelection(currentY: y)
+        }
+        trackSweepFinger(currentY: y)
     }
+    #endif
 
     /// Ends the sweep: the selection stays as swept; the anchor
     /// bookkeeping is forgotten; any edge auto-scroll stops; and
@@ -849,7 +858,7 @@ struct TrackListView: View {
     /// Applies the sweep's imposed state to the range from the
     /// anchor row to the row at `currentY`, restoring rows the
     /// finger has retreated from to their pre-drag state. The
-    /// drag calls this on every move; the edge auto-scroll calls
+    /// press calls this on every move; the edge auto-scroll calls
     /// it again as rows scroll under a stationary finger.
     private func applyDragSelection(currentY: CGFloat) {
         guard let selection, let anchor = dragAnchorIndex, let current = rowIndex(atY: currentY) else { return }
@@ -923,7 +932,7 @@ struct TrackListView: View {
     /// stationary finger by exactly the offset delta, so rows
     /// scrolling under it adopt the imposed state. Outside the
     /// zones, or already at the content's end, the step does
-    /// nothing; the link stops when the drag ends (`endSweep`).
+    /// nothing; the link stops when the press ends (`endSweep`).
     private func sweepAutoScrollTick(dt: CGFloat) {
         guard let scrollView = sweepScroller.scrollView,
               let anchorView = sweepScroller.anchorView,
@@ -1015,7 +1024,7 @@ struct TrackListView: View {
                 }
                 .contentShape(Rectangle())
                 // A tap toggles just this row; the sweep lives in
-                // the list's long-press-then-drag gesture, which a
+                // the scroll view's long-press recognizer, which a
                 // quick tap never satisfies, so the two never
                 // fight. (The release that ends a sweep is filtered
                 // by `suppressTapUntil` — see `endSweep`.)
@@ -1089,39 +1098,159 @@ private struct TrackRowFramePreferenceKey: PreferenceKey {
 }
 
 #if os(iOS)
-/// Locates the `UIScrollView` enclosing the track list and
-/// reports it — together with the finder view itself, whose
-/// frame anchors the list's coordinate space inside the scroll
-/// content — to the sweep's auto-scroller. SwiftUI's scroll
-/// view is UIKit-backed; walking the superview chain from a
-/// view inside the content reaches it.
-private struct EnclosingScrollViewFinder: UIViewRepresentable {
+/// The multi-select sweep's bridge to UIKit, hung on the
+/// selecting stack as its background (the background fills the
+/// stack's frame, so the bridge view's frame anchors the list's
+/// coordinate space inside the scroll content). SwiftUI's
+/// scroll view is UIKit-backed; walking the superview chain
+/// from a view inside the content reaches it. The bridge:
+///
+/// - locates that enclosing `UIScrollView` and reports it —
+///   together with the bridge view itself — through `onFind`,
+///   which feeds the sweep's edge auto-scroller;
+/// - installs ONE `UILongPressGestureRecognizer` on it, owned
+///   by the coordinator. The recognizer merely observes plain
+///   touches (`cancelsTouchesInView` is off, and a swipe moves
+///   off the press or lifts before it lands), so scrolling
+///   stays exactly stock; only when the press recognizes does
+///   a sweep begin — the coordinator disables scrolling and
+///   forwards the press's location, converted into the list's
+///   coordinate space, through `onPressBegan` /
+///   `onPressChanged`, and restores scrolling as it reports
+///   `onPressEnded`.
+///
+/// The bridge is part of `selectionStack`, so it exists only
+/// while selection mode is on: with selection off the scroll
+/// view carries zero added recognizers, and dismantling the
+/// bridge removes the recognizer again. `updateUIView`
+/// re-points the coordinator at the latest closures on every
+/// render, so a sweep in flight always acts on the current
+/// tracks and selection.
+private struct SweepScrollViewBridge: UIViewRepresentable {
     let onFind: (UIView, UIScrollView) -> Void
+    let onPressBegan: (CGFloat) -> Void
+    let onPressChanged: (CGFloat) -> Void
+    let onPressEnded: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView(frame: .zero)
         view.isUserInteractionEnabled = false
+        context.coordinator.takeClosures(from: self)
         DispatchQueue.main.async { [weak view] in
             guard let view else { return }
+            context.coordinator.attachIfPossible(from: view)
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.takeClosures(from: self)
+        context.coordinator.attachIfPossible(from: uiView)
+    }
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        coordinator.detach()
+    }
+
+    final class Coordinator: NSObject {
+        var onFind: ((UIView, UIScrollView) -> Void)?
+        var onPressBegan: ((CGFloat) -> Void)?
+        var onPressChanged: ((CGFloat) -> Void)?
+        var onPressEnded: (() -> Void)?
+
+        private weak var anchorView: UIView?
+        private weak var scrollView: UIScrollView?
+        private var recognizer: UILongPressGestureRecognizer?
+        private var isSweeping = false
+
+        func takeClosures(from bridge: SweepScrollViewBridge) {
+            onFind = bridge.onFind
+            onPressBegan = bridge.onPressBegan
+            onPressChanged = bridge.onPressChanged
+            onPressEnded = bridge.onPressEnded
+        }
+
+        /// Finds the enclosing scroll view from the bridge view
+        /// and installs the press recognizer on it. Called when
+        /// the bridge appears and on every update until it
+        /// succeeds — the walk needs the view inside the
+        /// hierarchy, which the first layout may not have
+        /// finished yet; once attached it is a no-op.
+        func attachIfPossible(from view: UIView) {
+            anchorView = view
+            if scrollView != nil, recognizer != nil { return }
             var ancestor = view.superview
             while let current = ancestor {
-                if let scrollView = current as? UIScrollView {
-                    onFind(view, scrollView)
+                if let found = current as? UIScrollView {
+                    attach(to: found)
+                    onFind?(view, found)
                     return
                 }
                 ancestor = current.superview
             }
         }
-        return view
-    }
 
-    func updateUIView(_ uiView: UIView, context: Context) {}
+        private func attach(to found: UIScrollView) {
+            detach()
+            let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(handlePress(_:)))
+            recognizer.minimumPressDuration = 0.3
+            recognizer.cancelsTouchesInView = false
+            found.addGestureRecognizer(recognizer)
+            self.recognizer = recognizer
+            scrollView = found
+        }
+
+        /// Removes the recognizer and restores scrolling,
+        /// ending any sweep in flight. Runs when the bridge is
+        /// dismantled (selection mode turned off).
+        func detach() {
+            if let recognizer, let scrollView {
+                scrollView.removeGestureRecognizer(recognizer)
+            }
+            recognizer = nil
+            if isSweeping {
+                isSweeping = false
+                scrollView?.isScrollEnabled = true
+            }
+            scrollView = nil
+        }
+
+        @objc private func handlePress(_ recognizer: UILongPressGestureRecognizer) {
+            guard let scrollView, let anchorView else { return }
+            // The recognizer reports in the scroll view's
+            // content coordinates; the row frames live in the
+            // stack's coordinate space, whose top in content
+            // coordinates is the anchor view's converted origin.
+            let stackTop = scrollView.convert(anchorView.bounds, from: anchorView).minY
+            let y = recognizer.location(in: scrollView).y - stackTop
+            switch recognizer.state {
+            case .began:
+                isSweeping = true
+                scrollView.isScrollEnabled = false
+                onPressBegan?(y)
+            case .changed:
+                if isSweeping { onPressChanged?(y) }
+            case .ended, .cancelled:
+                if isSweeping {
+                    isSweeping = false
+                    scrollView.isScrollEnabled = true
+                    onPressEnded?()
+                }
+            default:
+                break
+            }
+        }
+    }
 }
 
 /// The drag-select sweep's edge auto-scroll driver. SwiftUI
 /// gives the sweep no scroll-offset control, so this holds the
 /// enclosing `UIScrollView` (located by
-/// `EnclosingScrollViewFinder`) and, while a sweep is active, a
+/// `SweepScrollViewBridge`) and, while a sweep is active, a
 /// display link that steps the list's tick — which scrolls the
 /// offset and re-applies the sweep as rows move under the
 /// stationary finger.

@@ -30,67 +30,23 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
     /// that want the system scroll bar keep it; the local playlist
     /// and Liked Songs pages opt in.
     var hidesScrollIndicators: Bool = false
-    /// Insets delimiting the *track-rows viewport* the index overlay
-    /// is centered in on iOS: the strip's middle aligns with the area
-    /// the song rows actually occupy — from just below the page's
-    /// header block + pinned search capsule down to just above the
-    /// mini player — not with the raw scroll frame. The top inset is
-    /// that header + capsule height. The bottom inset only applies
-    /// before iOS 26, where the floating chrome overlays the scroll
-    /// frame; on iOS 26 the tab view's bottom accessory already ends
-    /// the frame above the mini player (see
-    /// `effectiveIndexBottomInset`). Only used when the index
+    /// Static insets delimiting the index strip's span on iOS,
+    /// measured from the edges of the page's frame: the strip is
+    /// centered in what remains of the frame after the top inset
+    /// (the page's header block + pinned search capsule zone) and
+    /// the bottom inset (the resting bottom chrome — mini player
+    /// + tab bar zone) are removed. Both are layout constants
+    /// supplied by the caller; nothing about the strip's
+    /// placement is measured, captured, or remembered, so
+    /// scrolling cannot move it. Only used when the index
     /// strip renders.
     var indexTopInset: CGFloat = 0
     var indexBottomInset: CGFloat = 0
     var style: TrackRowStyle = .full
     var spacing: CGFloat = 20
-    /// Frozen height of the page's *resting* frame, which the
-    /// index overlay is laid out against (with the width it
-    /// belongs to). The strip's region must not follow the scroll
-    /// view's live frame: on iOS 26 the tab bar minimizes when
-    /// scrolling starts and the bottom accessory's safe area
-    /// shifts with it, so a region derived from the live frame
-    /// re-centers the strip a few points lower the moment a scroll
-    /// begins. The frozen frame keeps the strip exactly where it
-    /// sits at rest — header fully expanded, bottom chrome in its
-    /// resting layout — at any scroll offset.
-    ///
-    /// The resting frame is the *smallest* height the page takes
-    /// at a given width: every scroll-driven change only ever
-    /// enlarges the frame (a minimized tab bar and a shifted
-    /// accessory both hand height back to the scroll view), so
-    /// the freeze adopts any smaller height observed at the same
-    /// width and ignores larger ones. Taking the first layout's
-    /// height verbatim was wrong: the first frames can already be
-    /// the grown, scrolled geometry (the push transition lays the
-    /// page out before the tab bar settles into its resting
-    /// layout), which froze the strip at the scrolled position —
-    /// visibly too low at rest. The freeze is re-captured from
-    /// scratch only when the width changes (rotation,
-    /// multitasking resize), never by scrolling.
-    @State private var indexFrameHeight: CGFloat = 0
-    @State private var indexFrameWidth: CGFloat = 0
     @ViewBuilder var header: () -> Header
     @ViewBuilder var rows: (TrackListView.Layout) -> Rows
     @ViewBuilder var footer: () -> Footer
-
-    /// The index region's bottom inset in effect. On iOS 26 the tab
-    /// view's bottom accessory (the mini player) and the tab bar
-    /// already consume the safe area below the scroll frame, so the
-    /// rows viewport runs to the frame's bottom edge, less the
-    /// breathing margin — counting the chrome a second time here is
-    /// what used to push the strip too high. Before iOS 26 the
-    /// floating chrome overlays the frame, so the caller's inset
-    /// (the chrome clearance) applies as-is.
-    private var effectiveIndexBottomInset: CGFloat {
-        #if os(iOS)
-        if #available(iOS 26.0, *) {
-            return Theme.Layout.scrollBreathingMargin
-        }
-        #endif
-        return indexBottomInset
-    }
 
     /// The macOS table header: the page header with the accessory
     /// stacked underneath it when one is supplied.
@@ -142,91 +98,37 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
             // an unpainted scroll view.
             .background(Platform.windowBackgroundColor)
             .scrollIndicators(hidesScrollIndicators ? .hidden : .automatic)
-            // The index strip's overlay hangs on the scroll view,
-            // inside the reader's closure (the proxy lives there),
-            // and it is laid out against the resting frame height
-            // frozen in `indexFrameHeight`, so nothing about scrolling —
-            // the tab bar minimizing, the accessory's safe area moving,
-            // the header collapsing — can shift it.
-            .overlay(alignment: .trailing) {
+            // The index strip's overlay hangs on the scroll view —
+            // a non-scrolling container — inside the reader's
+            // closure (the proxy lives there). Its placement is a
+            // pure function of the page frame and the two static
+            // insets: the strip is centered in the span between
+            // them, at the frame's trailing edge. There is no
+            // scroll offset, no measured or remembered geometry,
+            // and no state in the computation, so nothing that
+            // happens while scrolling — the tab bar minimizing,
+            // the accessory's safe area moving, the header
+            // collapsing — can shift it. The region height is
+            // also handed to the strip itself, so it can tighten
+            // its pitch to fit the span.
+            .overlay(alignment: .topTrailing) {
                 if let indexSort, let stripLetters = AlphabetIndex.strip(for: indexSort) {
                     GeometryReader { geometry in
-                        // The track-rows viewport: from just below
-                        // the header + pinned search capsule to just
-                        // above the mini player. Fixed spacers hold
-                        // those two zones and the flexible pair
-                        // centers the strip between them; the strip
-                        // itself is told the region's height so it
-                        // can tighten to fit. The spacers don't
-                        // hit-test, so row touches along the trailing
-                        // edge still land on the rows except on the
-                        // strip itself. The horizontal claim needs
-                        // its own spacer: a stack is only as wide as
-                        // its widest child, so the vertical stack on
-                        // its own is strip-width, and the full-width
-                        // frame wrapper centered that narrow stack
-                        // mid-screen no matter what alignment the
-                        // stack itself used — the leading spacer is
-                        // what actually pushes the strip out to the
-                        // trailing edge.
-                        let frameHeight = (indexFrameHeight > 0 && indexFrameWidth == geometry.size.width)
-                            ? indexFrameHeight
-                            : geometry.size.height
                         let regionHeight = max(
-                            frameHeight - indexTopInset - effectiveIndexBottomInset, 0)
-                        ZStack {
-                            HStack(spacing: 0) {
-                                Spacer(minLength: 0)
-                                VStack(spacing: 0) {
-                                    Spacer()
-                                        .frame(height: indexTopInset)
-                                    Spacer(minLength: 0)
-                                    AlphabetIndexBar(
-                                        letters: stripLetters,
-                                        presentLetters: AlphabetIndex.presentLetters(in: indexTracks, sort: indexSort),
-                                        availableHeight: regionHeight
-                                    ) { letter in
-                                        guard let target = AlphabetIndex.firstTrack(in: indexTracks, sort: indexSort, letter: letter) else { return }
-                                        withAnimation(.easeInOut(duration: 0.2)) {
-                                            proxy.scrollTo(target.id, anchor: .top)
-                                        }
-                                    }
-                                    .padding(.trailing, 2)
-                                    Spacer(minLength: 0)
-                                    Spacer()
-                                        .frame(height: effectiveIndexBottomInset)
-                                }
+                            geometry.size.height - indexTopInset - indexBottomInset, 0)
+                        AlphabetIndexBar(
+                            letters: stripLetters,
+                            presentLetters: AlphabetIndex.presentLetters(in: indexTracks, sort: indexSort),
+                            availableHeight: regionHeight
+                        ) { letter in
+                            guard let target = AlphabetIndex.firstTrack(in: indexTracks, sort: indexSort, letter: letter) else { return }
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                proxy.scrollTo(target.id, anchor: .top)
                             }
-                            .frame(width: geometry.size.width, height: frameHeight)
-                            // Capture the resting frame: once on
-                            // first layout, then re-captured from
-                            // scratch only when the width changes
-                            // (rotation, resize). A height change at
-                            // the same width is settled by the
-                            // minimum rule (see `indexFrameHeight`):
-                            // a smaller height is the layout relaxing
-                            // into its rest state — the frames right
-                            // after the push transition can start
-                            // from the grown, scrolled geometry — so
-                            // the freeze adopts it, while a larger
-                            // height is exactly the scroll-driven
-                            // chrome movement the freeze exists to
-                            // ignore.
-                            Color.clear
-                                .onAppear {
-                                    indexFrameHeight = geometry.size.height
-                                    indexFrameWidth = geometry.size.width
-                                }
-                                .onChange(of: geometry.size.width) { _ in
-                                    indexFrameHeight = geometry.size.height
-                                    indexFrameWidth = geometry.size.width
-                                }
-                                .onChange(of: geometry.size.height) { _ in
-                                    if geometry.size.width == indexFrameWidth, geometry.size.height < indexFrameHeight {
-                                        indexFrameHeight = geometry.size.height
-                                    }
-                                }
                         }
+                        .padding(.trailing, 2)
+                        .frame(width: geometry.size.width, height: regionHeight, alignment: .trailing)
+                        .offset(y: indexTopInset)
                     }
                 }
             }

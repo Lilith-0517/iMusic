@@ -7,6 +7,20 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.18 - 2026-12-04
+
+### Fixed
+
+- **iOS**: The A–Z index strip's placement was rewritten from scratch. Three rounds of patches (centering spacers, a frozen frame, a smallest-frame rule) each left it able to drift between the resting and scrolled states, so all of that machinery is deleted; the strip is now centered in a span defined only by two static insets of the page frame — below the header + search zone, above the resting bottom chrome — with no measured, captured, or remembered geometry anywhere in the computation.
+- **iOS**: Multi-select works again. In 1.9.17 the list could neither sweep-select nor scroll, because the SwiftUI long-press-sequenced drag attached to the list competed with the scroll view for every touch. The sweep is rebuilt on a single UIKit long-press recognizer installed on the enclosing scroll view, present only while selecting: plain touches and swipes never engage it and scroll exactly as stock; a held press locks scrolling and sweeps with the same imposed-state / retreat-restore semantics as before; the edge auto-scroll still extends the sweep past the visible rows.
+
+---
+
+### 修复
+
+- **iOS**：字母索引条的定位从头重写。此前三轮补丁（居中垫片、冻结尺寸、最小尺寸规则）都没能让它在静止与滚动两种状态下纹丝不动，那套机械已整体删除；现在索引条只按页面框架的两个静态边距定界——上方是页头＋搜索区、下方是静止时的底部栏——居中放置，计算中不再有任何测量、捕获或记忆的几何数据。
+- **iOS**：多选恢复可用。1.9.17 里列表既不能滑动连选也不能滚动，因为挂在列表上的 SwiftUI 长按序列手势与滚动视图争夺每一次触摸。连选改由安装在外层滚动视图上的单个 UIKit 长按识别器驱动，仅在多选时存在：普通触摸与滑动完全不触发它、滚动与系统原生一致；按住后锁定滚动，并以原有的套用状态／回退恢复规则连选；边缘自动滚动照常把选区延伸到可见行之外。
+
 ## 1.9.17 - 2026-12-04
 
 ### Fixed
