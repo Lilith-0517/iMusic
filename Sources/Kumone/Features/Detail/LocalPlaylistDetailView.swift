@@ -40,7 +40,7 @@ struct LocalPlaylistDetailView: View {
     }
 
     var body: some View {
-        TrackListScrollView(trackIDs: visibleTracks.map(\.id), pinnedAccessory: searchAccessory) {
+        TrackListScrollView(trackIDs: visibleTracks.map(\.id), pinnedAccessory: searchAccessory, indexOverlay: indexBar) {
             VStack(alignment: .leading, spacing: 20) {
                 if let playlist {
                     header(playlist)
@@ -200,6 +200,29 @@ struct LocalPlaylistDetailView: View {
         }
         .tint(Theme.accent)
         .accessibilityLabel("排序")
+    }
+
+    // MARK: Alphabet index
+
+    /// The A–Z index bar for alphabetical sorts (title / artist /
+    /// album), rendered by the scroll scaffold along the list's
+    /// trailing edge; nil for every other sort, which hides the bar.
+    private func indexBar(proxy: ScrollViewProxy) -> AnyView? {
+        let sort = playlist?.effectiveSort ?? .defaultOrder
+        guard let strip = AlphabetIndex.strip(for: sort) else { return nil }
+        let tracks = visibleTracks
+        return AnyView(
+            AlphabetIndexBar(
+                letters: strip,
+                presentLetters: AlphabetIndex.presentLetters(in: tracks, sort: sort)
+            ) { letter in
+                guard let target = AlphabetIndex.firstTrack(in: tracks, sort: sort, letter: letter) else { return }
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    proxy.scrollTo(target.id, anchor: .top)
+                }
+            }
+            .padding(.trailing, 2)
+        )
     }
 
     // MARK: Search

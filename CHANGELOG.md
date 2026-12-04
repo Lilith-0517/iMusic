@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.7.6 - 2026-12-04
+
+### Added
+
+- **iOS**: Alphabetically sorted local playlists and Liked Songs (title / artist / album) gain an A–Z index bar along the list's trailing edge: tap or scrub a letter to jump to the first track with that initial — Chinese titles group by their pinyin initial, non-letter entries under #; the strip runs Z→A for descending sorts and is hidden for non-alphabetical sorts.
+
+---
+
+### 新增
+
+- **iOS**：按字母排序（标题 / 歌手 / 专辑）时，本地歌单与「我喜欢的音乐」的列表右缘新增 A–Z 索引条：点按或滑动字母即可跳到该首字母的第一首歌——中文按拼音首字母分组，非字母开头的归入 #；降序时索引条按 Z→A 排列，非字母排序时不显示。
+
 ## 1.7.5 - 2026-12-04
 
 ### Fixed
