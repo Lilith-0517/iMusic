@@ -100,29 +100,36 @@ enum PlatformSearchService {
     // MARK: - QQ Music
 
     /// QQ's anonymous mobile search is risk-controlled: verified live
-    /// on 2026-12-04, most requests from a flagged egress get a polite
-    /// refusal instead of results — HTTP 200 with `req.code` 2001 (or
-    /// code 0 over an empty skeleton), every item array empty,
-    /// `meta.sum` 0 and a fuzzed, wildly wrong `estimate_sum`. Only
-    /// about one request in twenty was answered genuinely. The refusal
+    /// on 2026-12-04 (100+ probe requests), requests from a flagged
+    /// egress are answered probabilistically — genuine answers arrive
+    /// in runs (~1.3–2.0 s, full result sets), while refused requests
+    /// are short-circuited fast (~0.7–1.0 s) with a fabricated empty
+    /// body that is structurally identical to a real response: HTTP
+    /// 200, every item array empty, `meta.sum` 0, and `estimate_sum`
+    /// replaced by a random value. The refusal wears two flavors —
+    /// `req.code` 2001, or code 0 — and the code-0 flavor can zero
+    /// its estimate too, so an empty primary answer can never be
+    /// fully trusted. Request rate aggravates the refusals (rapid
+    /// fire: 0/10 through; 6 s spacing: 6/8); UA, cookies/session
+    /// reuse and keyword choice do not materially matter. The refusal
     /// used to flow through the parser as an empty list, so the UI
     /// claimed "no results" for songs that plainly exist. Strategy:
     /// retry the primary a few times (a mildly rate-limited client
-    /// does get through), then fall back to the smartbox suggestion
-    /// endpoint — which still answers anonymously — with each hit
-    /// enriched to full song metadata via `fcg_play_single_song`. A
-    /// genuine no-hit (sum 0 AND estimate_sum 0) is the only response
-    /// allowed to surface as an empty result; a refusal the fallback
-    /// cannot rescue throws, so the UI can show an honest failure.
+    /// does get through), then let the smartbox suggestion endpoint —
+    /// which answers anonymously and was 10/10 under the same probe
+    /// load — arbitrate: its hits (enriched to full song metadata via
+    /// `fcg_play_single_song`) are the results, its own empty answer
+    /// confirms a genuine no-hit, and only a refusal it cannot rescue
+    /// throws, so the UI can show an honest failure.
     private enum QQSearchOutcome {
         case results([Track])
-        case genuineEmpty
+        case empty
         case refused
     }
 
     private static func searchQQ(_ keywords: String, limit: Int) async throws -> [Track] {
         var sawRefusal = false
-        for attempt in 0 ..< 3 {
+        attempts: for attempt in 0 ..< 3 {
             if attempt > 0 {
                 try? await Task.sleep(nanoseconds: 600_000_000)
             }
@@ -133,15 +140,18 @@ enum PlatformSearchService {
             switch outcome {
             case .results(let tracks):
                 return tracks
-            case .genuineEmpty:
-                return []
+            case .empty:
+                // The primary answered empty — but the code-0 refusal
+                // flavor can look exactly like this, so the answer is
+                // only believed once the fallback agrees below.
+                break attempts
             case .refused:
                 sawRefusal = true
             }
         }
-        let fallback = (try? await searchQQSmartbox(keywords, limit: limit)) ?? []
-        if !fallback.isEmpty { return fallback }
-        if sawRefusal { throw AudioSourceProviderError.invalidResponse }
+        let fallback = try? await searchQQSmartbox(keywords, limit: limit)
+        if let fallback, !fallback.isEmpty { return fallback }
+        if fallback == nil, sawRefusal { throw AudioSourceProviderError.invalidResponse }
         return []
     }
 
@@ -175,13 +185,15 @@ enum PlatformSearchService {
         if !list.isEmpty {
             return .results(list.compactMap { qqTrack(from: $0) })
         }
-        // Empty item list: a refusal carries a non-zero code, or an
-        // estimate claiming matches exist that were not returned. A
-        // genuine no-hit reports zero for both.
+        // Empty item list: a refusal usually carries a non-zero code,
+        // or an estimate claiming matches exist that were not
+        // returned. The code-0 flavor with a zeroed estimate is
+        // indistinguishable from a genuine no-hit at this level —
+        // the caller lets the fallback arbitrate those.
         let code = intValue(req["code"]) ?? 0
         let meta = data["meta"] as? [String: Any]
         let estimate = intValue(meta?["estimate_sum"]) ?? 0
-        return (code != 0 || estimate > 0) ? .refused : .genuineEmpty
+        return (code != 0 || estimate > 0) ? .refused : .empty
     }
 
     /// Fallback for when the primary search stays refused: QQ's

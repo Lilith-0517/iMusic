@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.10.6 - 2026-12-04
+
+### Fixed
+
+- **QQ search**: Follow-up to 1.10.5, from a 100+ request probe of QQ's search edge: the refusal also comes in a code-0 flavor whose result estimate can be zeroed, making it indistinguishable from a genuine no-hit at the primary level. An empty primary answer is therefore no longer believed on its own — the smartbox fallback now arbitrates every empty or refused primary result, and only the fallback's own empty answer confirms a genuine no-match.
+
+---
+
+### 修复
+
+- **QQ 搜索**：1.10.5 的后续。对 QQ 搜索边缘节点做了 100 多次探针请求后确认：拒绝还有一种 code 为 0 的形态，其结果估算可以被清零，在主接口层面与真正的无结果无法区分。因此主接口的空结果不再单独采信——smartbox 兜底现在会对每一次空的或被拒的主结果做仲裁，只有兜底也返回空时才确认是真的没有匹配。
+
 ## 1.10.5 - 2026-12-04
 
 ### Fixed
