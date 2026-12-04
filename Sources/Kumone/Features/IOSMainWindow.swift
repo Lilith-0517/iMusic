@@ -441,19 +441,33 @@ private struct MiniPlayerAccessoryModifier: ViewModifier {
         // `isActive`, the pushed collection page was recreated with
         // its selection state reset, and select mode never rendered.
         //
-        // DIAGNOSTIC (v1.9.11 bisect): the `isEnabled` variant of
-        // the accessory modifier is withdrawn for this build to
-        // isolate the compile failure that has failed every build
-        // since v1.9.8; the modifier is back to its v1.9.7 form
-        // (content gating only). If this build goes green, the
-        // variant — in whatever form — is the failure, and the
-        // empty-pill fix needs a different shape.
-        content.tabViewBottomAccessory {
-            if isActive {
+        // The enabled state has to be the switch, not the content:
+        // since iOS 26.1 the plain modifier draws its glass pill
+        // even around an empty accessory view, so emptying the
+        // content left a blank white bar on screen — in multi-select
+        // and whenever nothing was playing. The `isEnabled` variant
+        // removes the accessory, pill and all, while disabled.
+        // (The variant is gated at iOS 26.2 here: the SDK declares
+        // it later than the 26.1 runtime that introduced the pill
+        // behavior.) The branch below is picked once by the OS
+        // version and never toggles at runtime, so the tree's
+        // identity is as stable as the flag it replaces. On earlier
+        // versions, which lack the variant, the content still just
+        // empties and the pill stays — a limitation of those
+        // versions themselves.
+        if #available(iOS 26.2, *) {
+            content.tabViewBottomAccessory(isEnabled: isActive) {
                 IOSMiniPlayerAccessory(transitionNamespace: transitionNamespace)
                     // Pin the scheme so the search-active tab environment
                     // doesn't flip the bar's text to white (#31).
                     .environment(\.colorScheme, colorScheme)
+            }
+        } else {
+            content.tabViewBottomAccessory {
+                if isActive {
+                    IOSMiniPlayerAccessory(transitionNamespace: transitionNamespace)
+                        .environment(\.colorScheme, colorScheme)
+                }
             }
         }
     }

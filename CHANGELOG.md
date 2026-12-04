@@ -7,6 +7,11 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.16 - 2026-12-04
+
+- 构建修复（完成）：迷你播放条的 `isEnabled` 附件写法恢复——多选时（及无歌曲播放时）播放条连同玻璃底板彻底隐藏。至此 1.9.8 / 1.9.9 的全部内容均已恢复并通过构建，本版即本轮交付版。
+- Build repair (complete): the mini-player's `isEnabled` accessory form returns — in multi-select (and whenever nothing is playing) the player bar now disappears together with its glass pill. With this, everything from the 1.9.8 / 1.9.9 entries is restored and building green; this is the delivery build for the round.
+
 ## 1.9.15 - 2026-12-04
 
 - 构建修复（续）：字母索引条的统一生成恢复——脚手架按传入的排序与歌曲自行生成索引条，歌单页与「喜欢」页共用同一套实现。其余内容与 1.9.8 / 1.9.9 条目一致；余下待恢复的只有迷你播放条的 `isEnabled` 附件写法。
