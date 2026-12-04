@@ -80,11 +80,6 @@ struct LocalLikedSongsView: View {
                             Label("编辑封面", systemImage: "pencil")
                         }
                         Button {
-                            showImport = true
-                        } label: {
-                            Label("导入歌单", systemImage: "square.and.arrow.down")
-                        }
-                        Button {
                             isSelecting = true
                         } label: {
                             Label("多选管理", systemImage: "checklist")
@@ -96,9 +91,6 @@ struct LocalLikedSongsView: View {
                     .accessibilityLabel("更多")
                 }
             }
-        }
-        .sheet(isPresented: $showImport) {
-            PlaylistImportView(target: .likedSongs)
         }
         .sheet(isPresented: $showEdit) {
             LocalLikedCoverEditView()
