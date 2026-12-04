@@ -13,7 +13,7 @@ import SwiftUI
 /// The page shows `account.localLikedDisplayedTracks`: the stored
 /// order, or the persisted sort order as a view over it. Search
 /// filters that display (order preserved); playback — row taps,
-/// 顺序播放 and 随机播放 — follows what is on screen.
+/// 播放全部 and 随机播放 — follows what is on screen.
 struct LocalLikedSongsView: View {
     @EnvironmentObject private var account: AccountStore
     private let player = PlayerService.shared
@@ -23,9 +23,6 @@ struct LocalLikedSongsView: View {
     @State private var searchText = ""
     @State private var isSelecting = false
     @State private var selectedIDs: Set<Int> = []
-    /// Measured width of the 顺序播放/随机播放 row, used to align the
-    /// sort control's trailing edge with it (see `header`).
-    @State private var buttonsRowWidth: CGFloat = 0
 
     /// Sorted view of the stored liked tracks (the active sort order).
     private var displayedTracks: [Track] { account.localLikedDisplayedTracks }
@@ -67,7 +64,7 @@ struct LocalLikedSongsView: View {
         .safeAreaInset(edge: .bottom) {
             if isSelecting { batchBar }
         }
-        .navigationTitle(isSelecting ? "已选 \(selectedIDs.count) 首" : "我喜欢的音乐")
+        .navigationTitle("我喜欢的音乐")
         .toolbar {
             if isSelecting {
                 ToolbarItem(placement: .primaryAction) {
@@ -91,23 +88,13 @@ struct LocalLikedSongsView: View {
                         Image(systemName: "ellipsis")
                             .foregroundStyle(.primary)
                     }
-                    // The root window tints everything with the accent;
-                    // a toolbar Menu renders its label from the tint, so
-                    // pin this item's tint to the label color to keep the
-                    // ellipsis black like the back chevron.
-                    .tint(.primary)
                     .accessibilityLabel("更多")
                 }
             }
         }
-        .overlay {
-            if showEdit {
-                LocalLikedCoverEditView(isPresented: $showEdit)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                    .zIndex(1)
-            }
+        .sheet(isPresented: $showEdit) {
+            LocalLikedCoverEditView()
         }
-        .animation(.easeOut(duration: 0.2), value: showEdit)
         .sheet(isPresented: $showReorder) {
             LocalPlaylistReorderView(target: .likedSongs)
         }
@@ -145,12 +132,11 @@ struct LocalLikedSongsView: View {
                 Image(systemName: "arrow.up.arrow.down")
                     .font(.system(size: 10, weight: .semibold))
                 Text(account.localLikedEffectiveSort.title)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: 12.5))
                     .lineLimit(1)
             }
-            .foregroundStyle(Theme.accent)
+            .foregroundStyle(.secondary)
         }
-        .tint(Theme.accent)
         .accessibilityLabel("排序")
     }
 
@@ -193,9 +179,7 @@ struct LocalLikedSongsView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .compatGlass(in: Capsule())
-        // Apple's floating bars sit on a whisper of a shadow — just
-        // enough to lift the capsule off rows scrolling underneath.
-        .shadow(color: .black.opacity(0.08), radius: 6, y: 1)
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
     }
 
     // MARK: Multi-select
@@ -212,6 +196,9 @@ struct LocalLikedSongsView: View {
             }
             .font(.system(size: 14))
             Spacer()
+            Text("已选 \(selectedIDs.count) 首")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
             Button("移出收藏", role: .destructive) {
                 let count = selectedIDs.count
                 account.removeLocalLikedTracks(withIDs: selectedIDs)
@@ -249,15 +236,11 @@ struct LocalLikedSongsView: View {
                     Spacer(minLength: 4)
                     sortMenu
                 }
-                // Pinned to the buttons row's measured width so the sort
-                // control's trailing edge sits on the same vertical line
-                // as 随机播放's, instead of stretching to the full column.
-                .frame(width: buttonsRowWidth > 0 ? buttonsRowWidth : nil, alignment: .leading)
                 HStack(spacing: 10) {
                     Button {
                         player.play(tracks: visibleTracks, source: .none)
                     } label: {
-                        Label("顺序播放", systemImage: "play.fill")
+                        Label("播放全部", systemImage: "play.fill")
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
@@ -279,16 +262,9 @@ struct LocalLikedSongsView: View {
                 }
                 .disabled(visibleTracks.isEmpty)
                 .padding(.top, 2)
-                .background {
-                    GeometryReader { proxy in
-                        Color.clear
-                            .preference(key: LikedButtonsRowWidthKey.self, value: proxy.size.width)
-                    }
-                }
             }
             Spacer(minLength: 0)
         }
-        .onPreferenceChange(LikedButtonsRowWidthKey.self) { buttonsRowWidth = $0 }
     }
 
     @ViewBuilder
@@ -308,7 +284,7 @@ struct LocalLikedSongsView: View {
 
     /// 随机播放 rides the player's own shuffle machinery, exactly as
     /// on the playlist page: turn shuffle on, then hand the player
-    /// the displayed order with a random start. 顺序播放 above never
+    /// the displayed order with a random start. 播放全部 above never
     /// touches the shuffle state.
     private func playShuffled() {
         let tracks = visibleTracks
@@ -316,14 +292,5 @@ struct LocalLikedSongsView: View {
         if !player.shuffleEnabled { player.toggleShuffle() }
         player.play(tracks: tracks, source: .none,
                     startAt: tracks.randomElement())
-    }
-}
-
-/// Width of the header's play-buttons row, reported up so the metadata
-/// row (and its trailing sort control) can match it exactly.
-private struct LikedButtonsRowWidthKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
     }
 }

@@ -681,27 +681,14 @@ struct TrackListView: View {
                     else { selection.wrappedValue.insert(track.id) }
                 } label: {
                     HStack(spacing: 0) {
-                        // Apple Music edit-mode indicator: a hollow gray
-                        // ring when unselected, a solid accent disc with
-                        // a white check when selected — no row tint.
-                        Group {
-                            if selected {
-                                ZStack {
-                                    Circle().fill(Theme.accent)
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(.white)
-                                }
-                            } else {
-                                Circle()
-                                    .strokeBorder(Color.secondary.opacity(0.45), lineWidth: 1.5)
-                            }
-                        }
-                        .frame(width: 22, height: 22)
-                        .frame(width: 32)
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 20))
+                            .foregroundStyle(selected ? Theme.accent : Color.secondary)
+                            .frame(width: 32)
                         row.disabled(true).allowsHitTesting(false).accessibilityHidden(true)
                     }
                     .contentShape(Rectangle())
+                    .background(Theme.accent.opacity(selected ? 0.07 : 0), in: RoundedRectangle(cornerRadius: Theme.Radius.standard))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("\(track.name), \(track.artistNames)"))
