@@ -7,6 +7,26 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.8.0 - 2026-12-04
+
+### Added
+
+- **iOS**: Multi-select on local playlists and Liked Songs can now move or copy the selected songs to another local playlist or to Liked Songs through a native-style playlist picker — the picker can also create a new playlist as the target, and songs already in the target are skipped instead of duplicated.
+
+### Improved
+
+- **iOS**: Multi-select mode is rebuilt to Apple's native pattern: entering it collapses the page header (cover, meta, play buttons) and the search capsule away and hides the A–Z index strip, leaving the nav bar and a plain list; selection circles use the native 22 pt proportions snug against each row with a subtle tint on selected rows, rows slide right as a group when selection starts, and the actions （全选 / 移动 / 复制 / 移出） sit evenly spaced in a native-style bottom toolbar, disabled until something is selected.
+
+---
+
+### 新增
+
+- **iOS**：本地歌单与「我喜欢的音乐」的多选模式新增移动 / 复制：通过原生风格的歌单选择器把所选歌曲移动或复制到其他本地歌单或「我喜欢的音乐」，选择器里可以直接新建歌单作为目标，目标中已有的歌曲会自动跳过、不重复添加。
+
+### 改进
+
+- **iOS**：多选模式按苹果原生样式重做：进入多选后页头（封面、信息、播放按钮）与搜索栏自动收起、A–Z 索引条隐藏，只剩导航栏与干净的歌曲列表；选中圆圈改为原生 22pt 比例并贴紧每行，选中行带浅色高亮，进入多选时整列平滑右移；操作（全选 / 移动 / 复制 / 移出）均匀排布在原生风格的底部工具栏中，未选歌时不可用。
+
 ## 1.7.7 - 2026-12-04
 
 ### Improved

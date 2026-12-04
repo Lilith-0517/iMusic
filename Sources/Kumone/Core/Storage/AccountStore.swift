@@ -254,6 +254,38 @@ final class AccountStore: ObservableObject {
         return true
     }
 
+    /// Batch add for the multi-select move/copy: appends every
+    /// track that is not already in the playlist, in the given
+    /// order, and reports how many were added vs. skipped as
+    /// duplicates (the import feature's dedupe rule: identity is
+    /// the track id).
+    @discardableResult
+    func addTracks(_ tracks: [Track], toLocalPlaylist id: Int) -> (added: Int, skipped: Int) {
+        guard let playlist = localPlaylist(id: id) else { return (0, tracks.count) }
+        var existing = Set(playlist.tracks.map(\.id))
+        var fresh: [Track] = []
+        var skipped = 0
+        for track in tracks {
+            if existing.contains(track.id) {
+                skipped += 1
+            } else {
+                existing.insert(track.id)
+                fresh.append(track)
+            }
+        }
+        guard !fresh.isEmpty else { return (0, skipped) }
+        updateLocalPlaylist(id: id) { playlist in
+            playlist.tracks.append(contentsOf: fresh)
+            var addedAt = playlist.addedAtByTrackID ?? [:]
+            let now = Date().timeIntervalSince1970
+            for (offset, track) in fresh.enumerated() {
+                addedAt[track.id] = now + TimeInterval(offset) / 1000
+            }
+            playlist.addedAtByTrackID = addedAt
+        }
+        return (fresh.count, skipped)
+    }
+
     func removeTrack(_ track: Track, fromLocalPlaylist id: Int) {
         updateLocalPlaylist(id: id) { playlist in
             playlist.tracks.removeAll { $0.id == track.id }
@@ -375,6 +407,36 @@ final class AccountStore: ObservableObject {
         guard !localLikedTrackIDs.contains(track.id) else { return false }
         addLocalLike(track)
         return true
+    }
+
+    /// Batch version of `addTrackToLocalLiked` for the multi-select
+    /// move/copy: the new tracks land at the top of the collection
+    /// as one block, in the given order (the same spot a fresh like
+    /// takes), and the result reports added vs. skipped duplicates.
+    @discardableResult
+    func addTracksToLocalLiked(_ tracks: [Track]) -> (added: Int, skipped: Int) {
+        var existing = localLikedTrackIDs
+        var fresh: [Track] = []
+        var skipped = 0
+        for track in tracks {
+            if existing.contains(track.id) {
+                skipped += 1
+            } else {
+                existing.insert(track.id)
+                fresh.append(track)
+            }
+        }
+        guard !fresh.isEmpty else { return (0, skipped) }
+        localLikedTracks.insert(contentsOf: fresh, at: 0)
+        var addedAt = localLibrary.likedAddedAtByTrackID ?? [:]
+        let now = Date().timeIntervalSince1970
+        for (offset, track) in fresh.enumerated() {
+            addedAt[track.id] = now + TimeInterval(fresh.count - offset) / 1000
+        }
+        localLibrary.likedAddedAtByTrackID = addedAt
+        persistLocalLibrary()
+        NowPlayingManager.shared.refreshLikeState()
+        return (fresh.count, skipped)
     }
 
     /// The liked collection's custom cover (as a file URL), when one

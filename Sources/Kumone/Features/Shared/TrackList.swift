@@ -680,10 +680,13 @@ struct TrackListView: View {
                     if selected { selection.wrappedValue.remove(track.id) }
                     else { selection.wrappedValue.insert(track.id) }
                 } label: {
-                    HStack(spacing: 0) {
-                        // Apple Music edit-mode indicator: a hollow gray
-                        // ring when unselected, a solid accent disc with
-                        // a white check when selected — no row tint.
+                    HStack(spacing: 4) {
+                        // Apple Music edit-mode indicator at native
+                        // proportions: a 22 pt thin gray ring when
+                        // unselected, a solid accent disc with a white
+                        // check when selected, sitting snug against
+                        // the row's leading edge; a selected row also
+                        // picks up the system's subtle selection tint.
                         Group {
                             if selected {
                                 ZStack {
@@ -694,12 +697,17 @@ struct TrackListView: View {
                                 }
                             } else {
                                 Circle()
-                                    .strokeBorder(Color.secondary.opacity(0.45), lineWidth: 1.5)
+                                    .strokeBorder(Color.secondary.opacity(0.6), lineWidth: 1.5)
                             }
                         }
                         .frame(width: 22, height: 22)
-                        .frame(width: 32)
                         row.disabled(true).allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                    .background {
+                        if selected {
+                            RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous)
+                                .fill(Theme.accent.opacity(0.10))
+                        }
                     }
                     .contentShape(Rectangle())
                 }

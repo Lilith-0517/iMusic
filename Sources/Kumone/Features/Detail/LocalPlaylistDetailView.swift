@@ -24,6 +24,7 @@ struct LocalPlaylistDetailView: View {
     @State private var searchText = ""
     @State private var isSelecting = false
     @State private var selectedIDs: Set<Int> = []
+    @State private var transferMode: PlaylistTransferMode?
     /// Measured width of the 顺序播放/随机播放 row, used to align the
     /// sort control's trailing edge with it (see `header`).
     @State private var buttonsRowWidth: CGFloat = 0
@@ -46,9 +47,16 @@ struct LocalPlaylistDetailView: View {
         TrackListScrollView(trackIDs: visibleTracks.map(\.id), pinnedAccessory: searchAccessory, indexOverlay: indexBar, hidesScrollIndicators: true, indexTopInset: 195, indexBottomInset: 130) {
             VStack(alignment: .leading, spacing: 20) {
                 if let playlist {
-                    header(playlist)
-                        .padding(.horizontal, Theme.Layout.contentInset)
-                        .padding(.top, 16)
+                    // Apple's edit-mode pattern: entering multi-select
+                    // collapses the page header (cover, meta, play
+                    // buttons) away, leaving just the nav bar and the
+                    // plain list; exiting brings it back.
+                    if !isSelecting {
+                        header(playlist)
+                            .padding(.horizontal, Theme.Layout.contentInset)
+                            .padding(.top, 16)
+                            .transition(.opacity)
+                    }
                     if playlist.tracks.isEmpty {
                         EmptyStateView(icon: "music.note.list", title: "歌单还是空的",
                                        subtitle: "在歌曲菜单里选「收藏到歌单…」添加，或用右上角菜单「导入歌单」批量导入")
@@ -79,6 +87,7 @@ struct LocalPlaylistDetailView: View {
         } footer: {
             PlayerClearanceSpacer()
         }
+        .animation(.easeInOut(duration: 0.25), value: isSelecting)
         .safeAreaInset(edge: .bottom) {
             if isSelecting { batchBar }
         }
@@ -159,6 +168,12 @@ struct LocalPlaylistDetailView: View {
         .sheet(isPresented: $showImport) {
             PlaylistImportView(target: .playlist(playlistID))
         }
+        .sheet(item: $transferMode) { mode in
+            PlaylistPickerSheet(mode: mode, source: .playlist(playlistID), tracks: selectedTracks) { message in
+                exitSelection()
+                ToastCenter.shared.show(message)
+            }
+        }
         .sheet(isPresented: $showReorder) {
             LocalPlaylistReorderView(target: .playlist(playlistID))
         }
@@ -211,6 +226,8 @@ struct LocalPlaylistDetailView: View {
     /// album), rendered by the scroll scaffold along the list's
     /// trailing edge; nil for every other sort, which hides the bar.
     private func indexBar(proxy: ScrollViewProxy) -> AnyView? {
+        // No index strip while selecting (Apple hides it in edit mode).
+        guard !isSelecting else { return nil }
         let sort = playlist?.effectiveSort ?? .defaultOrder
         guard let strip = AlphabetIndex.strip(for: sort) else { return nil }
         let tracks = visibleTracks
@@ -234,7 +251,7 @@ struct LocalPlaylistDetailView: View {
     /// scaffold pins it between the header and the track list, where
     /// it hovers over the rows once they scroll underneath it.
     private var searchAccessory: AnyView? {
-        guard let playlist, !playlist.tracks.isEmpty else { return nil }
+        guard !isSelecting, let playlist, !playlist.tracks.isEmpty else { return nil }
         return AnyView(
             searchField
                 .padding(.horizontal, Theme.Layout.contentInset)
@@ -274,30 +291,63 @@ struct LocalPlaylistDetailView: View {
 
     // MARK: Multi-select
 
+    /// The selected tracks in collection order, for move/copy.
+    private var selectedTracks: [Track] {
+        displayedTracks.filter { selectedIDs.contains($0.id) }
+    }
+
+    /// The bottom action bar as a native-style toolbar: four evenly
+    /// spaced icon-and-label actions; everything but 全选 waits for
+    /// a non-empty selection.
     private var batchBar: some View {
-        HStack(spacing: 16) {
-            Button(selectedIDs.count == visibleTracks.count && !visibleTracks.isEmpty
-                   ? "取消全选" : "全选") {
+        HStack(spacing: 0) {
+            batchAction(
+                title: selectedIDs.count == visibleTracks.count && !visibleTracks.isEmpty
+                    ? "取消全选" : "全选",
+                systemImage: "checkmark.circle"
+            ) {
                 if selectedIDs.count == visibleTracks.count {
                     selectedIDs.removeAll()
                 } else {
                     selectedIDs = Set(visibleTracks.map(\.id))
                 }
             }
-            .font(.system(size: 14))
             Spacer()
-            Button("移出歌单", role: .destructive) {
+            batchAction(title: "移动", systemImage: "folder", isEnabled: !selectedIDs.isEmpty) {
+                transferMode = .move
+            }
+            Spacer()
+            batchAction(title: "复制", systemImage: "doc.on.doc", isEnabled: !selectedIDs.isEmpty) {
+                transferMode = .copy
+            }
+            Spacer()
+            batchAction(title: "移出歌单", systemImage: "trash", isEnabled: !selectedIDs.isEmpty, isDestructive: true) {
                 let count = selectedIDs.count
                 account.removeTracks(withIDs: selectedIDs, fromLocalPlaylist: playlistID)
                 ToastCenter.shared.show(String(localized: "已移出 \(count) 首"))
                 exitSelection()
             }
-            .font(.system(size: 14, weight: .semibold))
-            .disabled(selectedIDs.isEmpty)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 10)
         .background(.bar)
+    }
+
+    private func batchAction(title: String, systemImage: String, isEnabled: Bool = true,
+                             isDestructive: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 17))
+                Text(title)
+                    .font(.system(size: 10.5))
+                    .lineLimit(1)
+            }
+            .frame(minWidth: 56)
+            .foregroundStyle(isDestructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
     }
 
     private func exitSelection() {
