@@ -349,12 +349,243 @@ var qualityLevel: String
 }
 
 enum PlaylistImportMatcher {
-    /// Bisect C stub: the real matcher is removed to isolate the
-    /// exit-65 build failure inside PlaylistImportService.swift.
-    static func match(_ source: PlaylistImportSourceTrack,
-                      config: PlaylistImportConfig) async -> Track? {
-        nil
-    }
+/// Per-song wall-clock budget for the verification phase. The
+/// searches and per-stage races below are all bounded well inside
+/// it; the deadline is the backstop that keeps a pathological
+/// song (dead backends everywhere) from stalling the whole import.
+private static var perSongBudget: TimeInterval { 75}
+
+/// Finds the best playable copy of one source song, or nil when no
+/// enabled platform can serve one.
+///
+/// Scoring, in the user's priority order:
+/// 1. **Playable** — a gate, not a score: candidates are
+/// test-resolved through the same chain playback uses
+/// (LX → native → providers for foreign tracks, songURL →
+/// unblock for NetEase); only a real, non-trial URL counts.
+/// 2. **原唱** — version tags first (a candidate with a Live/翻唱/
+/// Cover/伴奏/纯音乐/DJ/Remix tag the source lacks is excluded
+/// outright), then exact artist match over any-artist match
+/// over no match.
+/// 3. **Has lyrics** — checked through the app's lyric services,
+/// but only among playable candidates (max 3), so it costs at
+/// most a few requests per song.
+/// 4. **Quality** — the tier the resolution actually delivered
+/// (NetEase's reported level; for other sources the delivered
+/// file format as a proxy: flac > m4a > mp3).
+/// Remaining ties break by search order (platform preference,
+/// then the platform's own ranking), so results are deterministic.
+static func match(_ source: PlaylistImportSourceTrack,
+config: PlaylistImportConfig) async -> Track? {
+let deadline = Date().addingTimeInterval(perSongBudget)
+let query = source.artists.isEmpty
+? source.title
+: "\(source.title) \(source.primaryArtist)"
+
+// Search every enabled platform; a platform that errors simply
+// contributes no candidates.
+var candidates: [Candidate] = []
+for (platformIndex, platform) in config.platforms.enumerated() {
+guard !Task.isCancelled else { return nil}
+let results = (try? await PlatformSearchService.searchSongs(
+platform: platform, keywords: query, limit: 8)) ?? []
+for (searchIndex, track) in results.enumerated() {
+if let candidate = Candidate(track: track, source: source,
+platformIndex: platformIndex,
+searchIndex: searchIndex) {
+candidates.append(candidate)
+}
+}
+}
+let ranked = candidates.sorted(by: Candidate.rankedBefore)
+guard !ranked.isEmpty else { return nil}
+let bestArtistScore = ranked.map(\.artistScore).max() ?? 0
+
+// Verification phase: walk the ranking, test-resolving until
+// three playable candidates are known (or the ranking runs
+// out). Lyrics are fetched per playable candidate so the
+// final pick can prefer one that has them.
+var verified: [(candidate: Candidate, tier: Int, hasLyrics: Bool)] = []
+for candidate in ranked.prefix(6) {
+if verified.count >= 3 || Date() > deadline || Task.isCancelled { break}
+guard let tier = await testResolve(candidate.track, config: config) else { continue}
+let lyrics = await hasLyrics(candidate.track)
+verified.append((candidate, tier, lyrics))
+// Early exit: a top-artist-match candidate that is
+// playable AND has lyrics cannot be beaten — higher
+// priorities are already maxed, and quality only breaks
+// ties among equals on both.
+if lyrics, candidate.artistScore == bestArtistScore,
+candidate.tagsMatch, verified.count == 1 {
+break
+}
+}
+guard let best = verified.sorted(by: { a, b in
+if a.candidate.artistScore!= b.candidate.artistScore {
+return a.candidate.artistScore > b.candidate.artistScore
+}
+if a.hasLyrics!= b.hasLyrics { return a.hasLyrics}
+if a.tier!= b.tier { return a.tier > b.tier}
+return Candidate.rankedBefore(a.candidate, b.candidate)
+}).first else { return nil}
+return best.candidate.track
+}
+
+/// A search result that survived the cheap filters, with its
+/// pre-resolution scores.
+private struct Candidate {
+let track: Track
+/// 2 = primary artist matches, 1 = some artist matches (or the
+/// source names no artist), 0 = no artist in common.
+let artistScore: Int
+/// The candidate's version tags equal the source's.
+let tagsMatch: Bool
+/// Normalized full titles identical (not just the base title).
+let titleExact: Bool
+let platformIndex: Int
+let searchIndex: Int
+
+init?(track: Track, source: PlaylistImportSourceTrack,
+platformIndex: Int, searchIndex: Int) {
+// The song itself must match: same base title.
+guard PlaylistTextNormalizer.baseTitleKey(track.name)
+== PlaylistTextNormalizer.baseTitleKey(source.title) else { return nil}
+// A version the source doesn't claim to be is not the
+// original recording — exclude, don't just penalize.
+let sourceTags = PlaylistTextNormalizer.versionTags(of: source.title)
+let candidateTags = PlaylistTextNormalizer.versionTags(
+of: track.name + " " + track.album.name)
+guard candidateTags.isSubset(of: sourceTags) else { return nil}
+self.track = track
+self.tagsMatch = candidateTags == sourceTags
+self.titleExact = PlaylistTextNormalizer.key(track.name)
+== PlaylistTextNormalizer.key(source.title)
+if source.artists.isEmpty {
+self.artistScore = 1
+} else {
+let sourceKeys = source.artists.map(PlaylistTextNormalizer.key)
+let candidateKeys = track.artists.map { PlaylistTextNormalizer.key($0.name)}
+if let first = candidateKeys.first, first == sourceKeys.first {
+self.artistScore = 2
+} else if candidateKeys.contains(where: { sourceKeys.contains($0)}) {
+self.artistScore = 1
+} else {
+self.artistScore = 0
+}
+}
+self.platformIndex = platformIndex
+self.searchIndex = searchIndex
+}
+
+static func rankedBefore(_ a: Candidate, _ b: Candidate) -> Bool {
+if a.artistScore!= b.artistScore { return a.artistScore > b.artistScore}
+if a.tagsMatch!= b.tagsMatch { return a.tagsMatch}
+if a.titleExact!= b.titleExact { return a.titleExact}
+if a.platformIndex!= b.platformIndex { return a.platformIndex < b.platformIndex}
+return a.searchIndex < b.searchIndex
+}
+}
+
+// MARK: Playability (test-resolve)
+
+/// Runs the candidate through the player's own resolution chain
+/// and returns the delivered quality tier, or nil when nothing in
+/// the chain can serve it. Every slow stage is raced — the LX
+/// engine alone allows 60 s per request, far too long to leave
+/// unbounded inside an import.
+private static func testResolve(_ track: Track,
+config: PlaylistImportConfig) async -> Int? {
+if track.platform == .netease {
+if let data = try? await MusicAPI.songURLRetrying(ids: [track.id], level: config.qualityLevel).first,
+let urlString = data.url, URL(string: urlString)!= nil,
+data.freeTrialInfo == nil {
+return neteaseTier(level: data.level, br: data.br)
+}
+guard config.enableUnblock else { return nil}
+let resolved = await ResolutionRace.run(seconds: 20) {
+await UnblockService.resolve(track, enabledSources: config.enabledSources,
+excluding: []).source
+}
+return resolved.map { foreignTier(url: $0.url)}
+}
+// Foreign tracks mirror the players' order (Migu native-first,
+// everything else LX-first), then the provider chain.
+if track.platform == .migu {
+if let native = await PlatformAudioResolver.resolveNative(track) {
+return foreignTier(url: native.url)
+}
+if let lx = await ResolutionRace.run(seconds: 30, operation: {
+try? await LXAudioSourceProvider().resolve(track: track)
+}) {
+return foreignTier(url: lx.url)
+}
+} else {
+if let lx = await ResolutionRace.run(seconds: 20, operation: {
+try? await LXAudioSourceProvider().resolve(track: track)
+}) {
+return foreignTier(url: lx.url)
+}
+if let native = await ResolutionRace.run(seconds: 30, operation: {
+await PlatformAudioResolver.resolveNative(track)
+}) {
+return foreignTier(url: native.url)
+}
+}
+let resolved = await ResolutionRace.run(seconds: 20) {
+await UnblockService.resolve(
+track,
+enabledSources: config.enabledSources.union([.lx]),
+excluding: [.lx]).source
+}
+return resolved.map { foreignTier(url: $0.url)}
+}
+
+/// Quality tier from what NetEase actually served: its reported
+/// level, with bitrate as the fallback signal.
+private static func neteaseTier(level: String?, br: Int) -> Int {
+switch level {
+case "jymaster": return 7
+case "hires": return 6
+case "lossless": return 5
+case "exhigh": return 4
+case "higher": return 3
+case "standard": return 2
+default: return br >= 900_000? 5: br >= 320_000? 4: br >= 192_000? 3: 2
+}
+}
+
+/// Quality tier for non-NetEase resolutions, where the chain
+/// reports only a URL: the delivered format is the honest proxy
+/// (flac ≈ lossless tier, m4a above plain mp3).
+private static func foreignTier(url: URL) -> Int {
+switch url.pathExtension.lowercased() {
+case "flac": return 5
+case "m4a", "aac": return 3
+default: return 2
+}
+}
+
+// MARK: Lyrics
+
+/// Whether the app's lyric services return usable lyrics for this
+/// track — the same gate the lyric view applies (a response that
+/// parses to zero timed lines counts as no lyrics).
+private static func hasLyrics(_ track: Track) async -> Bool {
+if track.platform == .netease {
+let found = await ResolutionRace.run(seconds: 12) { () async -> Bool? in
+guard let response = try? await MusicAPI.lyric(id: track.id),
+let body = response.lrc?.lyric,
+!LyricsParser.parseLRC(body).isEmpty
+else { return nil}
+return true
+}
+return found ?? false
+}
+let found = await ResolutionRace.run(seconds: 15) { () async -> Bool? in
+await PlatformLyricService.lyric(for: track)!= nil? true: nil
+}
+return found ?? false
+}
 }
 
 // MARK: - Import runner
