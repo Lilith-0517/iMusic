@@ -446,13 +446,16 @@ private struct MiniPlayerAccessoryModifier: ViewModifier {
         // even around an empty accessory view, so emptying the
         // content left a blank white bar on screen — in multi-select
         // and whenever nothing was playing. The `isEnabled` variant
-        // (iOS 26.1+) removes the accessory, pill and all, while
-        // disabled. The branch below is picked once by the OS
-        // version and never toggles at runtime, so the tree's
-        // identity is as stable as the flag it replaces. On iOS
-        // 26.0, which lacks the variant, the content still just
-        // empties and the pill stays — a limitation of 26.0 itself.
-        if #available(iOS 26.1, *) {
+        // removes the accessory, pill and all, while disabled.
+        // (The variant is gated at iOS 26.2 here: the SDK declares
+        // it later than the 26.1 runtime that introduced the pill
+        // behavior, and guarding at 26.1 failed the build.) The
+        // branch below is picked once by the OS version and never
+        // toggles at runtime, so the tree's identity is as stable
+        // as the flag it replaces. On earlier versions, which lack
+        // the variant, the content still just empties and the pill
+        // stays — a limitation of those versions themselves.
+        if #available(iOS 26.2, *) {
             content.tabViewBottomAccessory(isEnabled: isActive) {
                 IOSMiniPlayerAccessory(transitionNamespace: transitionNamespace)
                     // Pin the scheme so the search-active tab environment

@@ -7,6 +7,11 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.10 - 2026-12-04
+
+- 构建修复：1.9.8 与 1.9.9 的内容合并在本版发布。此前两版的编译失败源于迷你播放条所用的 `tabViewBottomAccessory(isEnabled:)` 在 SDK 中的可用版本高于最初的可用性守卫，本版将守卫提高后恢复；其余内容与 1.9.8 / 1.9.9 条目所述一致。
+- Build repair: this release carries the 1.9.8 and 1.9.9 content together. Both earlier builds failed to compile because the mini-player's `tabViewBottomAccessory(isEnabled:)` is declared at a higher SDK availability than the original guard; the guard is raised here and everything else is as described in the 1.9.8 / 1.9.9 entries.
+
 ## 1.9.9 - 2026-12-04
 
 ### Fixed
