@@ -40,7 +40,10 @@ struct LocalPlaylistDetailView: View {
     }
 
     var body: some View {
-        TrackListScrollView(trackIDs: visibleTracks.map(\.id), pinnedAccessory: searchAccessory, indexOverlay: indexBar) {
+        // No scroll bar on this list, and the A–Z strip centers in the
+        // visible list region: ~195pt of header + pinned search above,
+        // ~130pt of mini player + tab bar below.
+        TrackListScrollView(trackIDs: visibleTracks.map(\.id), pinnedAccessory: searchAccessory, indexOverlay: indexBar, hidesScrollIndicators: true, indexTopInset: 195, indexBottomInset: 130) {
             VStack(alignment: .leading, spacing: 20) {
                 if let playlist {
                     header(playlist)

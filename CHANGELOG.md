@@ -7,6 +7,22 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.7.7 - 2026-12-04
+
+### Improved
+
+- **iOS**: The Liked Songs cover editor now presents as the system-native alert — native Liquid Glass material and pop/spring animation on iOS 26 — with 从相册选择 / 从文件选择 / 恢复默认封面 actions and a message stating whether the current cover is the default or a custom one, replacing the hand-rolled popup card.
+- **iOS**: The local playlist and Liked Songs track lists no longer show the gray scroll indicator along the trailing edge.
+- **iOS**: The A–Z index bar on alphabetically sorted local playlists and Liked Songs is now vertically centered within the visible list area — below the pinned search capsule and above the mini player — instead of hugging the top of the screen.
+
+---
+
+### 改进
+
+- **iOS**：「我喜欢的音乐」的封面编辑改为系统原生弹窗（iOS 26 上带原生 Liquid Glass 材质与原生弹出动画），含从相册选择 / 从文件选择 / 恢复默认封面，弹窗中会注明当前是默认封面还是自定义封面，替换掉之前手写的弹窗卡片。
+- **iOS**：本地歌单与「我喜欢的音乐」的歌曲列表不再显示右缘的灰色滚动条。
+- **iOS**：按字母排序时，本地歌单与「我喜欢的音乐」的 A–Z 索引条改为在可见列表区域内垂直居中——悬浮搜索栏下方、迷你播放器上方——不再贴着屏幕顶部。
+
 ## 1.7.6 - 2026-12-04
 
 ### Added

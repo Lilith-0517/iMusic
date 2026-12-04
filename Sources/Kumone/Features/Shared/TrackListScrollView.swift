@@ -17,6 +17,17 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
     /// index bar), built with the scroll view's proxy so it can jump
     /// the list. Ignored on macOS.
     var indexOverlay: ((ScrollViewProxy) -> AnyView?)? = nil
+    /// Hide the scroll indicators on iOS. Off by default so pages
+    /// that want the system scroll bar keep it; the local playlist
+    /// and Liked Songs pages opt in.
+    var hidesScrollIndicators: Bool = false
+    /// Insets narrowing the region the index overlay is centered in
+    /// on iOS: the strip's middle should align with the *visible
+    /// list area* (below the page's header block and pinned search
+    /// capsule, above the mini player / tab bar), not with the raw
+    /// scroll frame. Only used when `indexOverlay` renders content.
+    var indexTopInset: CGFloat = 0
+    var indexBottomInset: CGFloat = 0
     var style: TrackRowStyle = .full
     var spacing: CGFloat = 20
     @ViewBuilder var header: () -> Header
@@ -72,8 +83,23 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
             // mode, Apple-Music style), not the grouped gray that shows through
             // an unpainted scroll view.
             .background(Platform.windowBackgroundColor)
+            .scrollIndicators(hidesScrollIndicators ? .hidden : .automatic)
             .overlay(alignment: .trailing) {
-                if let indexOverlay { indexOverlay(proxy) }
+                if let indexOverlay, let indexView = indexOverlay(proxy) {
+                    // Center the strip within the visible list region
+                    // delimited by the caller's insets, instead of
+                    // pinning it to the top of the scroll frame. The
+                    // spacers don't hit-test, so row touches along the
+                    // trailing edge still land on the rows except on
+                    // the strip itself.
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        indexView
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.top, indexTopInset)
+                    .padding(.bottom, indexBottomInset)
+                }
             }
         }
         #endif

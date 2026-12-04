@@ -1,4 +1,6 @@
+import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The guest-mode counterpart of the account's 我喜欢的音乐 playlist:
 /// favorites kept in the on-device library (see `LocalLibrary`), shown
@@ -20,6 +22,11 @@ struct LocalLikedSongsView: View {
     @State private var showImport = false
     @State private var showEdit = false
     @State private var showReorder = false
+    /// Cover-alert follow-ups: the alert's buttons set these to chain
+    /// into the photo / file pickers once the alert has dismissed.
+    @State private var photoItem: PhotosPickerItem?
+    @State private var showPhotoPicker = false
+    @State private var showFilePicker = false
     @State private var searchText = ""
     @State private var isSelecting = false
     @State private var selectedIDs: Set<Int> = []
@@ -37,7 +44,14 @@ struct LocalLikedSongsView: View {
     }
 
     var body: some View {
-        TrackListScrollView(trackIDs: visibleTracks.map(\.id), pinnedAccessory: searchAccessory, indexOverlay: indexBar) {
+        coverFilePicker(content: pageBody)
+    }
+
+    private var pageBody: some View {
+        // No scroll bar on this list, and the A–Z strip centers in the
+        // visible list region: ~195pt of header + pinned search above,
+        // ~130pt of mini player + tab bar below.
+        TrackListScrollView(trackIDs: visibleTracks.map(\.id), pinnedAccessory: searchAccessory, indexOverlay: indexBar, hidesScrollIndicators: true, indexTopInset: 195, indexBottomInset: 130) {
             VStack(alignment: .leading, spacing: 20) {
                 header
                     .padding(.horizontal, Theme.Layout.contentInset)
@@ -100,14 +114,35 @@ struct LocalLikedSongsView: View {
                 }
             }
         }
-        .overlay {
-            if showEdit {
-                LocalLikedCoverEditView(isPresented: $showEdit)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                    .zIndex(1)
+        // The cover editor is the system-native alert: on iOS 26 it
+        // carries the native Liquid Glass material and the native
+        // pop/spring animation. Its buttons chain into the photo
+        // picker below and the file picker in `coverFilePicker`.
+        .alert("封面", isPresented: $showEdit) {
+            Button("从相册选择") { showPhotoPicker = true }
+            Button("从文件选择") { showFilePicker = true }
+            if account.localLikedCustomCoverFileName != nil {
+                Button("恢复默认封面") {
+                    account.removeLocalLikedCover()
+                    ToastCenter.shared.show(String(localized: "已恢复为默认封面"))
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text(account.localLikedCustomCoverFileName != nil ? "当前：自定义封面" : "当前：默认封面")
+        }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
+        .onChange(of: photoItem) { item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    applyCover(data)
+                } else {
+                    ToastCenter.shared.show(String(localized: "图片读取失败"))
+                }
+                photoItem = nil
             }
         }
-        .animation(.easeOut(duration: 0.2), value: showEdit)
         .sheet(isPresented: $showReorder) {
             LocalPlaylistReorderView(target: .likedSongs)
         }
@@ -116,6 +151,44 @@ struct LocalLikedSongsView: View {
             if isSelecting {
                 selectedIDs.formIntersection(Set(displayedTracks.map(\.id)))
             }
+        }
+    }
+
+    // MARK: Cover picking
+
+    /// Presents the file picker the same way the playlist cover
+    /// editor does: a real `UIDocumentPickerViewController` on iOS,
+    /// `.fileImporter` on macOS.
+    @ViewBuilder
+    private func coverFilePicker<Content: View>(content: Content) -> some View {
+        #if os(iOS)
+        content.sheet(isPresented: $showFilePicker) {
+            ImageDocumentPicker { url in
+                if let data = try? Data(contentsOf: url) {
+                    applyCover(data)
+                } else {
+                    ToastCenter.shared.show(String(localized: "图片读取失败"))
+                }
+            }
+            .ignoresSafeArea()
+        }
+        #else
+        content.fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.image]) { result in
+            if case .success(let url) = result,
+               let data = try? Data(contentsOf: url) {
+                applyCover(data)
+            } else if case .failure = result {
+                ToastCenter.shared.show(String(localized: "图片读取失败"))
+            }
+        }
+        #endif
+    }
+
+    private func applyCover(_ data: Data) {
+        if account.setLocalLikedCover(imageData: data) {
+            ToastCenter.shared.show(String(localized: "封面已更新"))
+        } else {
+            ToastCenter.shared.show(String(localized: "这张图片无法使用"))
         }
     }
 
