@@ -550,7 +550,11 @@ case "lossless": return 5
 case "exhigh": return 4
 case "higher": return 3
 case "standard": return 2
-default: return br >= 900_000? 5: br >= 320_000? 4: br >= 192_000? 3: 2
+default:
+if br >= 900_000 { return 5 }
+if br >= 320_000 { return 4 }
+if br >= 192_000 { return 3 }
+return 2
 }
 }
 
@@ -591,15 +595,51 @@ return found ?? false
 // MARK: - Import runner
 
 enum PlaylistImportRunner {
-    /// Bisect D stub: the real runner is removed to isolate the
-    /// exit-65 build failure inside PlaylistImportService.swift.
-    static func run(
-        sources: [PlaylistImportSourceTrack],
-        existingTracks: [Track],
-        config: PlaylistImportConfig,
-        progress: @MainActor (Int, Int, PlaylistImportSourceTrack) -> Void,
-        onImported: @MainActor (Track) -> Void
-    ) async -> PlaylistImportOutcome {
-        PlaylistImportOutcome()
-    }
+/// Imports `sources` one by one (sequentially — the platforms and
+/// the LX engine are shared resources, and sequential progress is
+/// honest progress). `onImported` fires per added track so the
+/// caller can write it to the store immediately; a cancelled
+/// import keeps whatever already landed.
+static func run(
+sources: [PlaylistImportSourceTrack],
+existingTracks: [Track],
+config: PlaylistImportConfig,
+progress: @MainActor (Int, Int, PlaylistImportSourceTrack) -> Void,
+onImported: @MainActor (Track) -> Void
+) async -> PlaylistImportOutcome {
+var outcome = PlaylistImportOutcome()
+// Dedup table over (base title, primary artist). A source
+// matches an entry when the titles match and either side
+// names no artist or the primary artists match.
+var known: [(titleKey: String, artistKey: String)] = existingTracks.map {
+(PlaylistTextNormalizer.baseTitleKey($0.name),
+PlaylistTextNormalizer.key($0.artists.first?.name ?? ""))
+}
+func isDuplicate(of source: PlaylistImportSourceTrack) -> Bool {
+let titleKey = PlaylistTextNormalizer.baseTitleKey(source.title)
+let artistKey = PlaylistTextNormalizer.key(source.primaryArtist)
+return known.contains { entry in
+entry.titleKey == titleKey
+&& (artistKey.isEmpty || entry.artistKey.isEmpty || entry.artistKey == artistKey)
+}
+}
+
+for (index, source) in sources.enumerated() {
+guard !Task.isCancelled else { break}
+await progress(index, sources.count, source)
+if isDuplicate(of: source) {
+outcome.skippedCount += 1
+continue
+}
+if let track = await PlaylistImportMatcher.match(source, config: config) {
+outcome.imported.append(track)
+known.append((PlaylistTextNormalizer.baseTitleKey(track.name),
+PlaylistTextNormalizer.key(track.artists.first?.name ?? "")))
+await onImported(track)
+} else {
+outcome.failures.append(source)
+}
+}
+return outcome
+}
 }
