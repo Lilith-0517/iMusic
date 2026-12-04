@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.7.5 - 2026-12-04
+
+### Fixed
+
+- **iOS**: While a newly tapped song is still loading, the Now Playing page no longer shows the previous song's position: removing the old song's item does not reset the player's clock, so the scrubber, the lyric highlight and the karaoke wipe were all rendered at the old song's position against the new song's lyrics until its own item started and snapped them back to zero. During loading the display now stays at the new song's own start (or its restored resume position) and only follows the player's clock once its item is ready.
+
+---
+
+### 修复
+
+- **iOS**：刚点开一首新歌、还在加载时，播放页不再跳到上一首的进度：移除旧歌曲并不会把播放器时钟清零，此前进度条、歌词高亮和逐字扫光都按上一首的位置渲染新歌的歌词，直到新歌真正开始播放才跳回开头。现在加载期间显示固定在新歌自己的起点（或恢复播放的位置），等新歌的音频就绪后才跟随播放器时钟。
+
 ## 1.7.4 - 2026-12-04
 
 ### Improved
