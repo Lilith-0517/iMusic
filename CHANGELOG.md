@@ -7,6 +7,11 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.6
+
+- 构建修复（诊断版）：收藏到歌单弹窗的玻璃样式暂时撤下以定位 1.9.5 的编译失败，定位后恢复。
+- Build repair (diagnostic): the add-to-playlist sheet's glass styling is temporarily withdrawn to isolate the 1.9.5 compile failure; it returns once located.
+
 ## 1.9.5 - 2026-12-04
 
 ### Improved
