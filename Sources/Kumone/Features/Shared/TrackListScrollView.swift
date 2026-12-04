@@ -267,6 +267,17 @@ struct AlphabetIndexBar: View {
         min(10, rowHeight * 0.75)
     }
 
+    /// Diameter of the active letter's disc: snug around the
+    /// glyph at 1.9× its size (19 pt at the default 10 pt font),
+    /// in the spirit of the system index highlight. (The disc was
+    /// a fixed 24 pt circle, and the emphasis scale effect —
+    /// applied outside the background — inflated it further to
+    /// ~27.6 pt: several times the ~10 pt glyph, spilling past
+    /// the screen's trailing edge.)
+    private var discDiameter: CGFloat {
+        fontSize * 1.9
+    }
+
     var body: some View {
         letterStack
         #if os(iOS)
@@ -293,26 +304,30 @@ struct AlphabetIndexBar: View {
                     // The active letter sits on a filled accent
                     // disc — white on accent, the system index
                     // bar's magnification language — so the current
-                    // letter reads at a glance. The disc is a
-                    // background and the enlargement a scale
-                    // effect: neither takes part in layout, so the
-                    // rows keep their pitch, the strip's geometry
-                    // is untouched, and the tracked letter cannot
-                    // shift under the finger. There is deliberately
-                    // no animation on the emphasis: it applies on
-                    // the first frame after the tracker reports
-                    // the letter, with no interpolation to starve
-                    // mid-scrub (the 1.9.19 emphasis animated its
-                    // scale over 0.12 s, restarting on every
-                    // letter change).
+                    // letter reads at a glance. The disc is sized
+                    // to the glyph (`discDiameter`) so the
+                    // highlight hugs the letter instead of
+                    // dwarfing it, and the scale effect is applied
+                    // to the letter BEFORE the background, so it
+                    // enlarges the glyph only and the disc keeps
+                    // its framed size. Neither takes part in
+                    // layout, so the rows keep their pitch, the
+                    // strip's geometry is untouched, and the
+                    // tracked letter cannot shift under the
+                    // finger. There is deliberately no animation
+                    // on the emphasis: it applies on the first
+                    // frame after the tracker reports the letter,
+                    // with no interpolation to starve mid-scrub
+                    // (the 1.9.19 emphasis animated its scale over
+                    // 0.12 s, restarting on every letter change).
+                    .scaleEffect(isActive ? 1.15 : 1)
                     .background {
                         if isActive {
                             Circle()
                                 .fill(Theme.accent)
-                                .frame(width: 24, height: 24)
+                                .frame(width: discDiameter, height: discDiameter)
                         }
                     }
-                    .scaleEffect(isActive ? 1.15 : 1)
                     .zIndex(isActive ? 1 : 0)
             }
         }

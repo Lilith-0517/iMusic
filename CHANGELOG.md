@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.10.4 - 2026-12-04
+
+### Fixed
+
+- **iOS**: The index strip's active-letter disc is smaller. It was a fixed 24 pt circle that the emphasis scale effect then rendered at ~27.6 pt — several times the ~10 pt glyph, spilling past the screen's trailing edge. The disc is now sized to the glyph (1.9× the letter size, 19 pt at the default strip font) and the scale effect enlarges the letter only, so the highlight hugs the letter, stays inside the screen edge, and the strip's geometry and pitch are unchanged.
+
+---
+
+### 修复
+
+- **iOS**：字母条上当前字母的圆盘变小了。此前它是一个固定 24 pt 的圆，又被强调的缩放效果放大到约 27.6 pt——是约 10 pt 字形的数倍，还溢出屏幕右缘。现在圆盘按字形大小取 1.9 倍（默认字号下 19 pt），缩放效果只放大字母本身，高亮贴合字母、不再溢出屏幕边缘，字母条的几何与间距不变。
+
 ## 1.10.3 - 2026-12-04
 
 ### Fixed
