@@ -13,7 +13,7 @@ import SwiftUI
 /// The page shows `account.localLikedDisplayedTracks`: the stored
 /// order, or the persisted sort order as a view over it. Search
 /// filters that display (order preserved); playback — row taps,
-/// 播放全部 and 随机播放 — follows what is on screen.
+/// 顺序播放 and 随机播放 — follows what is on screen.
 struct LocalLikedSongsView: View {
     @EnvironmentObject private var account: AccountStore
     private let player = PlayerService.shared
@@ -23,7 +23,7 @@ struct LocalLikedSongsView: View {
     @State private var searchText = ""
     @State private var isSelecting = false
     @State private var selectedIDs: Set<Int> = []
-    /// Measured width of the 播放全部/随机播放 row, used to align the
+    /// Measured width of the 顺序播放/随机播放 row, used to align the
     /// sort control's trailing edge with it (see `header`).
     @State private var buttonsRowWidth: CGFloat = 0
 
@@ -257,7 +257,7 @@ struct LocalLikedSongsView: View {
                     Button {
                         player.play(tracks: visibleTracks, source: .none)
                     } label: {
-                        Label("播放全部", systemImage: "play.fill")
+                        Label("顺序播放", systemImage: "play.fill")
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
@@ -308,7 +308,7 @@ struct LocalLikedSongsView: View {
 
     /// 随机播放 rides the player's own shuffle machinery, exactly as
     /// on the playlist page: turn shuffle on, then hand the player
-    /// the displayed order with a random start. 播放全部 above never
+    /// the displayed order with a random start. 顺序播放 above never
     /// touches the shuffle state.
     private func playShuffled() {
         let tracks = visibleTracks

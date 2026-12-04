@@ -7,7 +7,7 @@ import SwiftUI
 ///
 /// The page shows `playlist.displayedTracks()`: the stored order, or
 /// the persisted sort order as a view over it. Search filters that
-/// display (order preserved); playback — row taps, 播放全部 and
+/// display (order preserved); playback — row taps, 顺序播放 and
 /// 随机播放 — follows what is on screen.
 struct LocalPlaylistDetailView: View {
     let playlistID: Int
@@ -24,7 +24,7 @@ struct LocalPlaylistDetailView: View {
     @State private var searchText = ""
     @State private var isSelecting = false
     @State private var selectedIDs: Set<Int> = []
-    /// Measured width of the 播放全部/随机播放 row, used to align the
+    /// Measured width of the 顺序播放/随机播放 row, used to align the
     /// sort control's trailing edge with it (see `header`).
     @State private var buttonsRowWidth: CGFloat = 0
 
@@ -307,7 +307,7 @@ struct LocalPlaylistDetailView: View {
                     Button {
                         player.play(tracks: visibleTracks, source: .playlist(playlistID))
                     } label: {
-                        Label("播放全部", systemImage: "play.fill")
+                        Label("顺序播放", systemImage: "play.fill")
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
@@ -344,7 +344,7 @@ struct LocalPlaylistDetailView: View {
     /// 随机播放 rides the player's own shuffle machinery: turn shuffle
     /// on (the NowPlaying shuffle button lights up too), then hand the
     /// player the displayed order with a random start — its reshuffle
-    /// does the rest. 播放全部 above never touches the shuffle state.
+    /// does the rest. 顺序播放 above never touches the shuffle state.
     private func playShuffled() {
         let tracks = visibleTracks
         guard !tracks.isEmpty else { return }
