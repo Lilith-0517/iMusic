@@ -13,12 +13,7 @@ import Foundation
 /// One import at a time: a second start while one is running is
 /// refused, and the import sheet shows the running import's progress
 /// instead of its start form.
-///
-/// Like the app's other shared stores this is a plain
-/// ObservableObject; every mutation happens on the main actor —
-/// `start` is called from the (main-actor) import model, the
-/// runner's callbacks are main-actor closures, and completion hops
-/// back explicitly.
+@MainActor
 final class PlaylistImportManager: ObservableObject {
     static let shared = PlaylistImportManager()
 
@@ -93,10 +88,7 @@ final class PlaylistImportManager: ObservableObject {
                         account.addTrackToLocalLiked(track)
                     }
                 })
-            let wasCancelled = Task.isCancelled
-            await MainActor.run {
-                self.finish(with: result, total: sources.count, wasCancelled: wasCancelled)
-            }
+            finish(with: result, total: sources.count)
         }
         return true
     }
@@ -119,14 +111,14 @@ final class PlaylistImportManager: ObservableObject {
         currentTitle = ""
     }
 
-    private func finish(with result: PlaylistImportOutcome, total: Int, wasCancelled: Bool) {
+    private func finish(with result: PlaylistImportOutcome, total: Int) {
         task = nil
         doneCount = total
         currentTitle = ""
         // A cancel before anything resolved leaves nothing worth
         // reporting — go straight back to idle instead of parking a
         // "0 首" capsule on screen.
-        if wasCancelled, result.imported.isEmpty, result.failures.isEmpty, result.skippedCount == 0 {
+        if Task.isCancelled, result.imported.isEmpty, result.failures.isEmpty, result.skippedCount == 0 {
             phase = .idle
             target = nil
             targetName = ""
