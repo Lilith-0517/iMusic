@@ -7,6 +7,11 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.7
+
+- 收藏到歌单弹窗改为 Liquid Glass 并恢复：歌单行、输入框、创建按钮都是玻璃面，弹窗固定浅色外观，从播放页打开也不再纯黑。（1.9.5 的编译失败源于 `presentationBackground` 需要 iOS 16.4 而本应用目标为 iOS 16.0，本版避开该 API。）
+- The add-to-playlist sheet is Liquid Glass, restored: glass playlist rows, input field and create button, with the sheet pinned to the app's light appearance so it no longer renders pure black from Now Playing. (The 1.9.5 compile failure was `presentationBackground` requiring iOS 16.4 while the app targets iOS 16.0; this build avoids that API.)
+
 ## 1.9.6
 
 - 构建修复（诊断版）：收藏到歌单弹窗的玻璃样式暂时撤下以定位 1.9.5 的编译失败，定位后恢复。

@@ -941,7 +941,19 @@ struct AddToPlaylistSheet: View {
     private var isBusy: Bool { creating || busyPlaylistID != nil }
 
     var body: some View {
+        // The sheet keeps the app's light appearance of its own:
+        // it is also presented from Now Playing, which forces a
+        // dark scheme onto everything it presents, and with no
+        // scheme of its own the sheet used to render pure black
+        // from there. (No `presentationBackground` — that API is
+        // iOS 16.4+ and this app targets iOS 16.0; the light
+        // scheme pin plus the glass elements carry the look.)
+        #if os(iOS)
         sheetContent
+            .preferredColorScheme(.light)
+        #else
+        sheetContent
+        #endif
     }
 
     @ViewBuilder
@@ -986,6 +998,7 @@ struct AddToPlaylistSheet: View {
                                 }
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
+                                .compatGlass(interactive: true, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .buttonStyle(.interactiveRow)
@@ -999,9 +1012,21 @@ struct AddToPlaylistSheet: View {
             Divider().opacity(0.4)
             HStack(spacing: 10) {
                 TextField("新建歌单", text: $newName)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .compatGlass(in: Capsule())
                 Button("创建并收藏") {
                     createLocalAndAdd()
                 }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .compatGlass(interactive: true, in: Capsule())
+                .buttonStyle(.plain)
+                .opacity(newName.trimmingCharacters(in: .whitespaces).isEmpty || isBusy ? 0.45 : 1)
                 .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty || isBusy)
             }
             .padding(12)
@@ -1072,6 +1097,7 @@ struct AddToPlaylistSheet: View {
                                 }
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
+                                .compatGlass(interactive: true, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .buttonStyle(.interactiveRow)
@@ -1089,9 +1115,21 @@ struct AddToPlaylistSheet: View {
             Divider().opacity(0.4)
             HStack(spacing: 10) {
                 TextField("新建歌单", text: $newName)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .compatGlass(in: Capsule())
                 Button("创建并收藏") {
                     createAndAdd()
                 }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .compatGlass(interactive: true, in: Capsule())
+                .buttonStyle(.plain)
+                .opacity(newName.trimmingCharacters(in: .whitespaces).isEmpty || isBusy ? 0.45 : 1)
                 .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty || isBusy)
             }
             .padding(12)
