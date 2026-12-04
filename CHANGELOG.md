@@ -7,6 +7,11 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.14 - 2026-12-04
+
+- 构建修复：索引条冻结定位恢复，写法修正——浮层回到滚动视图上、留在 ScrollViewReader 的闭包内（代理只在那里有效；此前把浮层挂到闭包之外正是 1.9.8 起编译失败的原因）。其余内容与 1.9.8 / 1.9.9 条目一致。
+- Build repair: the index strip's frozen positioning returns, written correctly — the overlay is back on the scroll view, inside the ScrollViewReader closure (the proxy only exists there; hanging the overlay outside that closure is what failed every build since 1.9.8). Everything else is as described in the 1.9.8 / 1.9.9 entries.
+
 ## 1.9.13 - 2026-12-04
 
 - 构建修复（定位中）：已确认编译失败出在字母索引条的脚手架改动上（配件、玻璃卡、歌词等改动均可正常编译）。本版先单独恢复索引条的冻结定位，统一生成随后一步恢复。
