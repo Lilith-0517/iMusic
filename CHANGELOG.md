@@ -7,6 +7,32 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.17 - 2026-12-04
+
+### Fixed
+
+- **iOS**: The A–Z index strip now freezes at its resting position. 1.9.16 froze the first captured frame, which could already be the scrolled geometry (tab bar minimized), leaving the strip visibly too low at rest; the frozen height is now the resting frame — the smallest height observed at the current width, since scroll-driven changes only ever enlarge the frame — so the strip sits exactly where it sits at rest, at any scroll offset.
+- **iOS**: Multi-select no longer swallows scrolling. The drag-select sweep used to engage on any drag, eating every vertical swipe; it now arms only after a long press — hold a beat, then drag to sweep-select, the Apple Mail / Photos pattern — and plain swipes scroll the list normally while selecting, from anywhere on a row.
+- **iOS**: While sweep-selecting, a finger dwelling near the top or bottom edge of the list auto-scrolls it — faster the closer the finger is to the edge, stopping when the finger moves away or the drag ends — and rows scrolling under the stationary finger keep adopting the sweep's state, so a selection can run past the visible rows.
+
+### Improved
+
+- **iOS**: The import progress card in a collection page's header is now a full capsule, matching the search capsule, the play buttons and the mini player around it; it was a rounded rectangle before.
+- **Sorting**: All languages now take part in the A–Z sorts and the index strip. The sort key is the field transliterated to Latin (ICU `Any-Latin; Latin-ASCII`: kana to romaji, Hangul and Cyrillic romanized, accented Latin folded to its base letters; Chinese still reads as pinyin), ordering follows the transliterated string, and the index letter is its first Latin letter. "#" is now only for titles whose transliteration has no letters at all (symbols, emoji, digits alone).
+
+---
+
+### 修复
+
+- **iOS**：字母索引条现在冻结在静止时的位置。1.9.16 冻结的是首次捕获的尺寸，而那可能已经是滚动后的几何（标签栏已收起），导致静止时索引条明显偏低；现在冻结高度取静止尺寸——同一宽度下观察到的最小高度，因为滚动带来的变化只会让区域变高——索引条在任何滚动位置都停在静止时的位置。
+- **iOS**：多选不再吞掉滚动。此前拖动即触发滑动连选，任何竖直滑动都被吃掉；现在改为先长按再拖动才连选——按住一拍再拖，苹果邮件/照片的做法——普通滑动在多选时也能正常滚动列表，在行的任何位置起滑都可以。
+- **iOS**：连选时手指停在列表上、下边缘附近会自动滚动——越靠边越快，手指离开边缘或拖动结束即停——且滚到静止手指下方的行会持续套用连选状态，选区可以越过当前可见行。
+
+### 改进
+
+- **iOS**：歌单页头部的导入进度卡改为完整胶囊形，与周围的搜索胶囊、播放按钮、迷你播放条一致；此前是圆角矩形。
+- **排序**：所有语言现在都参与 A–Z 排序与字母索引。排序键取字段转写后的拉丁形式（ICU `Any-Latin; Latin-ASCII`：假名转罗马字、谚文与西里尔字母罗马化、带重音的拉丁字母折为基本字母；中文仍按拼音），排序按转写后的字符串进行，索引字母取其第一个拉丁字母。「#」现在只留给转写后完全没有字母的标题（符号、表情、纯数字）。
+
 ## 1.9.16 - 2026-12-04
 
 - 构建修复（完成）：迷你播放条的 `isEnabled` 附件写法恢复——多选时（及无歌曲播放时）播放条连同玻璃底板彻底隐藏。至此 1.9.8 / 1.9.9 的全部内容均已恢复并通过构建，本版即本轮交付版。

@@ -49,32 +49,48 @@ enum LocalPlaylistSort: String, Codable, Hashable, CaseIterable {
     }
 }
 
-/// Pinyin-aware text comparison for Chinese titles/artists/albums: the
-/// `zh_Hans` ICU collation orders Chinese characters by pinyin, where a
-/// raw unicode comparison would order them by codepoint (stroke/radical
-/// order), which reads as random to a Chinese user.
-enum PinyinTextCompare {
-    static func compare(_ a: String, _ b: String) -> ComparisonResult {
+/// Text comparison for the alphabetical sorts and the A–Z index,
+/// over a Latin transliteration of the whole field (ICU
+/// `Any-Latin; Latin-ASCII` via CFStringTransform): Chinese
+/// characters read as pinyin, Japanese kana as romaji, Korean
+/// Hangul and Cyrillic romanized, accented Latin folded to its
+/// base letters. Every language with a Latin reading takes part
+/// in the A–Z order. (A raw unicode comparison would order by
+/// codepoint — stroke/radical order for Han — which reads as
+/// random; and the previous first-character-only reading sent
+/// every title that wasn't Chinese or English to "#".)
+enum TransliteratedTextCompare {
+    /// The transliterated form of a field — the string the
+    /// alphabetical sorts actually order by, and the one the
+    /// index letter is read from, so the two can never disagree.
+    static func transliteratedKey(for key: String) -> String {
+        key.applyingTransform(StringTransform("Any-Latin; Latin-ASCII"), reverse: false) ?? key
+    }
+
+    /// Ordering over two already-transliterated keys.
+    static func compareKeys(_ a: String, _ b: String) -> ComparisonResult {
         a.compare(b, options: [.caseInsensitive, .diacriticInsensitive],
-                  locale: Locale(identifier: "zh_Hans"))
+                  locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    static func compare(_ a: String, _ b: String) -> ComparisonResult {
+        compareKeys(transliteratedKey(for: a), transliteratedKey(for: b))
     }
 
     static func ascending(_ a: String, _ b: String) -> Bool {
         compare(a, b) == .orderedAscending
     }
 
-    /// The A–Z index letter for a sort key, from the same pinyin
-    /// reading the collation above orders by: the key's first
-    /// non-space character mapped to its Latin (pinyin) form, diacritics
-    /// stripped. Anything that doesn't reduce to a Latin letter —
-    /// digits, symbols, punctuation-led titles — groups under "#".
+    /// The A–Z index letter for a sort key: the first Latin
+    /// letter of its transliteration — leading digits or
+    /// punctuation don't hide a letter that comes later. Only a
+    /// key whose transliteration contains no letters at all
+    /// (symbols, emoji, digits alone) groups under "#".
     static func indexLetter(for key: String) -> String {
-        guard let first = key.first(where: { !$0.isWhitespace }) else { return "#" }
-        let latin = String(first)
-            .applyingTransform(.toLatin, reverse: false)?
-            .applyingTransform(.stripDiacritics, reverse: false) ?? String(first)
-        guard let letter = latin.uppercased().first, ("A"..."Z").contains(letter) else { return "#" }
-        return String(letter)
+        for character in transliteratedKey(for: key).uppercased() {
+            if ("A"..."Z").contains(character) { return String(character) }
+        }
+        return "#"
     }
 }
 
@@ -94,14 +110,14 @@ enum AlphabetIndex {
     /// The letters that have at least one track in `tracks`.
     static func presentLetters(in tracks: [Track], sort: LocalPlaylistSort) -> Set<String> {
         guard let key = sort.indexKey else { return [] }
-        return Set(tracks.map { PinyinTextCompare.indexLetter(for: key($0)) })
+        return Set(tracks.map { TransliteratedTextCompare.indexLetter(for: key($0)) })
     }
 
     /// The first track in displayed order whose sort-key initial is
     /// `letter` — the jump target for that index entry.
     static func firstTrack(in tracks: [Track], sort: LocalPlaylistSort, letter: String) -> Track? {
         guard let key = sort.indexKey else { return nil }
-        return tracks.first { PinyinTextCompare.indexLetter(for: key($0)) == letter }
+        return tracks.first { TransliteratedTextCompare.indexLetter(for: key($0)) == letter }
     }
 }
 
@@ -228,11 +244,19 @@ struct LocalPlaylist: Codable, Hashable, Identifiable {
         guard sort != .defaultOrder else { return tracks }
         let indexed = Array(tracks.enumerated())
         func byString(_ key: @escaping (Track) -> String, ascending: Bool) -> [Track] {
-            indexed.sorted { a, b in
-                let order = PinyinTextCompare.compare(key(a.element), key(b.element))
+            // Transliterate each key once, up front: the sort
+            // compares the Latin readings, and transliterating
+            // inside the comparator would redo the ICU work on
+            // every one of the O(n log n) comparisons.
+            let keyed = indexed.map { entry in
+                (element: entry.element, offset: entry.offset,
+                 sortKey: TransliteratedTextCompare.transliteratedKey(for: key(entry.element)))
+            }
+            return keyed.sorted { a, b in
+                let order = TransliteratedTextCompare.compareKeys(a.sortKey, b.sortKey)
                 if order != .orderedSame { return ascending ? order == .orderedAscending : order == .orderedDescending }
                 return a.offset < b.offset
-            }.map(\.element)
+            }.map { $0.element }
         }
         switch sort {
         case .defaultOrder:

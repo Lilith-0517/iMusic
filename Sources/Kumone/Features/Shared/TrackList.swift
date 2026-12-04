@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 enum TrackRowStyle {
     /// Artwork + album column (playlists, search, daily).
@@ -650,6 +653,25 @@ struct TrackListView: View {
     /// Pre-drag selection state of every row the sweep has touched,
     /// so rows the finger retreats from are restored, not left set.
     @State private var dragOriginalStates: [Int: Bool] = [:]
+    /// The end of the window in which row taps are ignored. A
+    /// sweep's touch ends as a release over a row, and the row's
+    /// tap gesture would read that same release as a tap and
+    /// toggle the anchor row straight back; a sweep that applied
+    /// anything sets this a moment ahead when it ends, so the
+    /// release that ended it is filtered out.
+    @State private var suppressTapUntil = Date.distantPast
+    #if os(iOS)
+    /// The sweep's edge auto-scroll driver: holds the enclosing
+    /// `UIScrollView` (located by `EnclosingScrollViewFinder`)
+    /// and the display link that scrolls it while the sweeping
+    /// finger dwells at a window edge.
+    @State private var sweepScroller = SweepAutoScroller()
+    /// The sweeping finger's distance from the top of the scroll
+    /// view's visible window, refreshed by every drag event; the
+    /// auto-scroll tick reads it to choose a direction and speed
+    /// while the finger holds still at an edge.
+    @State private var sweepFingerWindowY: CGFloat?
+    #endif
 
     private static let selectionCoordinateSpace = "kumone.trackListSelection"
 
@@ -660,12 +682,7 @@ struct TrackListView: View {
             if selection == nil {
                 LazyVStack(spacing: rowSpacing) { rows(in: tracks.indices) }
             } else {
-                LazyVStack(spacing: rowSpacing) { rows(in: tracks.indices) }
-                    .coordinateSpace(name: Self.selectionCoordinateSpace)
-                    .onPreferenceChange(TrackRowFramePreferenceKey.self) { frames in
-                        rowFrames = frames
-                    }
-                    .simultaneousGesture(dragSelectGesture)
+                selectionStack
             }
         #if os(macOS)
         case .singleRow(let index):
@@ -674,6 +691,34 @@ struct TrackListView: View {
             row(at: index)
         #endif
         }
+    }
+
+    /// The stack layout while multi-select is active: the rows in
+    /// the selection coordinate space with their frame plumbing,
+    /// the long-press sweep gesture, and — on iOS — the finder
+    /// that locates the enclosing scroll view for the sweep's
+    /// edge auto-scroll, hung on the stack as its background (the
+    /// background fills the stack's frame, so the finder view's
+    /// frame anchors the list's coordinate space inside the
+    /// scroll content).
+    private var selectionStack: some View {
+        let stack = LazyVStack(spacing: rowSpacing) { rows(in: tracks.indices) }
+            .coordinateSpace(name: Self.selectionCoordinateSpace)
+            .onPreferenceChange(TrackRowFramePreferenceKey.self) { frames in
+                rowFrames = frames
+            }
+            .gesture(dragSelectGesture)
+            .onDisappear { endSweep() }
+        #if os(iOS)
+        return stack.background {
+            EnclosingScrollViewFinder { view, scrollView in
+                sweepScroller.anchorView = view
+                sweepScroller.scrollView = scrollView
+            }
+        }
+        #else
+        return stack
+        #endif
     }
 
     private var isStackLayout: Bool {
@@ -731,35 +776,83 @@ struct TrackListView: View {
 
     // MARK: Drag select
 
-    /// The multi-select sweep (Apple's edit-mode standard): press
-    /// and drag vertically and every row the finger crosses adopts
-    /// the state implied by the row the drag started on — selected
-    /// if it started unselected, deselected if it started selected
-    /// — including when the drag reverses back over rows it already
-    /// crossed. It runs simultaneously with scrolling, and because
-    /// both the row frames and the touch location live in the
-    /// scroll content's own coordinate space, the sweep extends
-    /// naturally as the list scrolls under a held finger.
+    /// The multi-select sweep (Apple's edit-mode standard):
+    /// **long-press first, then drag**. A plain swipe never
+    /// satisfies the press — the finger moves off it — so the
+    /// swipe reaches the scroll view untouched and the list
+    /// scrolls normally while selecting, from anywhere on a row.
+    /// Only once the press has landed (the finger held still for
+    /// a beat) does the drag become a sweep: every row it crosses
+    /// adopts the state implied by the row the press started on —
+    /// selected if it started unselected, deselected if it
+    /// started selected — including when the drag reverses back
+    /// over rows it already crossed. Both the row frames and the
+    /// touch location live in the scroll content's own coordinate
+    /// space, so the sweep follows the rows as they move; and
+    /// while the sweep runs, a finger dwelling near the top or
+    /// bottom edge of the window auto-scrolls the list (see
+    /// `sweepAutoScrollTick`), the way Mail and Photos extend a
+    /// sweep past the visible rows.
     private var dragSelectGesture: some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .named(Self.selectionCoordinateSpace))
+        LongPressGesture(minimumDuration: 0.3)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.selectionCoordinateSpace)))
             .onChanged { value in
-                updateDragSelection(startY: value.startLocation.y, currentY: value.location.y)
+                switch value {
+                case .first:
+                    break
+                case .second(_, let drag):
+                    guard let drag else { return }
+                    handleSweepDrag(startY: drag.startLocation.y, currentY: drag.location.y)
+                }
             }
             .onEnded { _ in
-                dragAnchorIndex = nil
-                dragOriginalStates = [:]
+                endSweep()
             }
     }
 
+    private func handleSweepDrag(startY: CGFloat, currentY: CGFloat) {
+        updateDragSelection(startY: startY, currentY: currentY)
+        #if os(iOS)
+        trackSweepFinger(currentY: currentY)
+        #endif
+    }
+
+    /// Ends the sweep: the selection stays as swept; the anchor
+    /// bookkeeping is forgotten; any edge auto-scroll stops; and
+    /// when the sweep actually applied a state, row taps are
+    /// suppressed for a moment — this touch ends as a release
+    /// over a row, whose tap gesture would otherwise read the
+    /// release as a tap and undo the anchor row.
+    private func endSweep() {
+        if dragAnchorIndex != nil {
+            suppressTapUntil = Date().addingTimeInterval(0.4)
+        }
+        dragAnchorIndex = nil
+        dragOriginalStates = [:]
+        #if os(iOS)
+        sweepFingerWindowY = nil
+        sweepScroller.onTick = nil
+        sweepScroller.stop()
+        #endif
+    }
+
     private func updateDragSelection(startY: CGFloat, currentY: CGFloat) {
-        guard let selection else { return }
         if dragAnchorIndex == nil {
-            guard let anchor = rowIndex(atY: startY) else { return }
+            guard let selection, let anchor = rowIndex(atY: startY) else { return }
             dragAnchorIndex = anchor
             dragTargetSelected = !selection.wrappedValue.contains(tracks[anchor].id)
             dragOriginalStates = [:]
         }
-        guard let anchor = dragAnchorIndex, let current = rowIndex(atY: currentY) else { return }
+        applyDragSelection(currentY: currentY)
+    }
+
+    /// Applies the sweep's imposed state to the range from the
+    /// anchor row to the row at `currentY`, restoring rows the
+    /// finger has retreated from to their pre-drag state. The
+    /// drag calls this on every move; the edge auto-scroll calls
+    /// it again as rows scroll under a stationary finger.
+    private func applyDragSelection(currentY: CGFloat) {
+        guard let selection, let anchor = dragAnchorIndex, let current = rowIndex(atY: currentY) else { return }
         let lower = min(anchor, current)
         let upper = max(anchor, current)
         var updated = selection.wrappedValue
@@ -798,6 +891,63 @@ struct TrackListView: View {
         }
         return bestIndex
     }
+
+    #if os(iOS)
+    // MARK: Sweep edge auto-scroll
+
+    /// How close to a window edge (points) the sweeping finger
+    /// must dwell for auto-scroll to engage, and the top speed it
+    /// reaches at the very edge (points per second).
+    private static let sweepEdgeZone: CGFloat = 72
+    private static let sweepMaxScrollSpeed: CGFloat = 480
+
+    /// Records where the sweeping finger sits within the visible
+    /// window — the stack's top in scroll-content coordinates,
+    /// plus the finger's position in the list's coordinate space,
+    /// less the current offset — and makes sure the auto-scroll
+    /// display link is running; the tick does the rest.
+    private func trackSweepFinger(currentY: CGFloat) {
+        guard let scrollView = sweepScroller.scrollView,
+              let anchorView = sweepScroller.anchorView else { return }
+        let stackTop = scrollView.convert(anchorView.bounds, from: anchorView).minY
+        sweepFingerWindowY = stackTop + currentY - scrollView.contentOffset.y
+        sweepScroller.onTick = { dt in sweepAutoScrollTick(dt: dt) }
+        sweepScroller.start()
+    }
+
+    /// One auto-scroll step. While the finger sits inside an edge
+    /// zone the offset moves toward that edge, the speed growing
+    /// linearly as the finger nears the edge (Mail / Photos);
+    /// after each step the sweep re-applies at the finger's new
+    /// coordinate-space position — the content moved under the
+    /// stationary finger by exactly the offset delta, so rows
+    /// scrolling under it adopt the imposed state. Outside the
+    /// zones, or already at the content's end, the step does
+    /// nothing; the link stops when the drag ends (`endSweep`).
+    private func sweepAutoScrollTick(dt: CGFloat) {
+        guard let scrollView = sweepScroller.scrollView,
+              let anchorView = sweepScroller.anchorView,
+              let windowY = sweepFingerWindowY,
+              dragAnchorIndex != nil else { return }
+        let windowHeight = scrollView.bounds.height
+        var speed: CGFloat = 0
+        if windowY < Self.sweepEdgeZone {
+            speed = -Self.sweepMaxScrollSpeed * (1 - max(windowY, 0) / Self.sweepEdgeZone)
+        } else if windowY > windowHeight - Self.sweepEdgeZone {
+            speed = Self.sweepMaxScrollSpeed * (1 - max(windowHeight - windowY, 0) / Self.sweepEdgeZone)
+        }
+        guard speed != 0 else { return }
+        let inset = scrollView.adjustedContentInset
+        let minOffset = -inset.top
+        let maxOffset = max(scrollView.contentSize.height + inset.bottom - windowHeight, minOffset)
+        let currentOffset = scrollView.contentOffset.y
+        let newOffset = min(max(currentOffset + speed * dt, minOffset), maxOffset)
+        guard newOffset != currentOffset else { return }
+        scrollView.contentOffset = CGPoint(x: scrollView.contentOffset.x, y: newOffset)
+        let stackTop = scrollView.convert(anchorView.bounds, from: anchorView).minY
+        applyDragSelection(currentY: newOffset + windowY - stackTop)
+    }
+    #endif
 
     private func rows(in range: Range<Int>) -> some View {
         ForEach(range.map { (index: $0, track: tracks[$0]) }, id: \.track.id) { index, _ in
@@ -865,9 +1015,12 @@ struct TrackListView: View {
                 }
                 .contentShape(Rectangle())
                 // A tap toggles just this row; the sweep lives in
-                // the list's drag gesture, which only engages once
-                // the touch actually moves, so the two never fight.
+                // the list's long-press-then-drag gesture, which a
+                // quick tap never satisfies, so the two never
+                // fight. (The release that ends a sweep is filtered
+                // by `suppressTapUntil` — see `endSweep`.)
                 .onTapGesture {
+                    guard Date() >= suppressTapUntil else { return }
                     if isSelected { selection.wrappedValue.remove(track.id) }
                     else { selection.wrappedValue.insert(track.id) }
                 }
@@ -934,6 +1087,71 @@ private struct TrackRowFramePreferenceKey: PreferenceKey {
         value.merge(nextValue()) { _, new in new }
     }
 }
+
+#if os(iOS)
+/// Locates the `UIScrollView` enclosing the track list and
+/// reports it — together with the finder view itself, whose
+/// frame anchors the list's coordinate space inside the scroll
+/// content — to the sweep's auto-scroller. SwiftUI's scroll
+/// view is UIKit-backed; walking the superview chain from a
+/// view inside the content reaches it.
+private struct EnclosingScrollViewFinder: UIViewRepresentable {
+    let onFind: (UIView, UIScrollView) -> Void
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(frame: .zero)
+        view.isUserInteractionEnabled = false
+        DispatchQueue.main.async { [weak view] in
+            guard let view else { return }
+            var ancestor = view.superview
+            while let current = ancestor {
+                if let scrollView = current as? UIScrollView {
+                    onFind(view, scrollView)
+                    return
+                }
+                ancestor = current.superview
+            }
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {}
+}
+
+/// The drag-select sweep's edge auto-scroll driver. SwiftUI
+/// gives the sweep no scroll-offset control, so this holds the
+/// enclosing `UIScrollView` (located by
+/// `EnclosingScrollViewFinder`) and, while a sweep is active, a
+/// display link that steps the list's tick — which scrolls the
+/// offset and re-applies the sweep as rows move under the
+/// stationary finger.
+private final class SweepAutoScroller: NSObject {
+    weak var scrollView: UIScrollView?
+    weak var anchorView: UIView?
+    /// Called on every display-link step with the step's
+    /// duration in seconds.
+    var onTick: ((CGFloat) -> Void)?
+    private var displayLink: CADisplayLink?
+
+    func start() {
+        guard displayLink == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(step(_:)))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    func stop() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        onTick?(CGFloat(link.duration))
+    }
+
+    deinit { displayLink?.invalidate() }
+}
+#endif
 
 // MARK: - Add to playlist
 

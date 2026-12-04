@@ -45,17 +45,30 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
     var indexBottomInset: CGFloat = 0
     var style: TrackRowStyle = .full
     var spacing: CGFloat = 20
-    /// Frozen height of the page frame the index overlay is laid
-    /// out against, captured at the frame's first layout (with the
-    /// width it belongs to). The strip's region must not follow the
-    /// scroll view's live frame: on iOS 26 the tab bar minimizes
-    /// when scrolling starts and the bottom accessory's safe area
+    /// Frozen height of the page's *resting* frame, which the
+    /// index overlay is laid out against (with the width it
+    /// belongs to). The strip's region must not follow the scroll
+    /// view's live frame: on iOS 26 the tab bar minimizes when
+    /// scrolling starts and the bottom accessory's safe area
     /// shifts with it, so a region derived from the live frame
     /// re-centers the strip a few points lower the moment a scroll
     /// begins. The frozen frame keeps the strip exactly where it
-    /// sits at rest, at any scroll offset; it is re-captured only
-    /// when the width changes (rotation, multitasking resize),
-    /// never by scrolling.
+    /// sits at rest — header fully expanded, bottom chrome in its
+    /// resting layout — at any scroll offset.
+    ///
+    /// The resting frame is the *smallest* height the page takes
+    /// at a given width: every scroll-driven change only ever
+    /// enlarges the frame (a minimized tab bar and a shifted
+    /// accessory both hand height back to the scroll view), so
+    /// the freeze adopts any smaller height observed at the same
+    /// width and ignores larger ones. Taking the first layout's
+    /// height verbatim was wrong: the first frames can already be
+    /// the grown, scrolled geometry (the push transition lays the
+    /// page out before the tab bar settles into its resting
+    /// layout), which froze the strip at the scrolled position —
+    /// visibly too low at rest. The freeze is re-captured from
+    /// scratch only when the width changes (rotation,
+    /// multitasking resize), never by scrolling.
     @State private var indexFrameHeight: CGFloat = 0
     @State private var indexFrameWidth: CGFloat = 0
     @ViewBuilder var header: () -> Header
@@ -131,8 +144,8 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
             .scrollIndicators(hidesScrollIndicators ? .hidden : .automatic)
             // The index strip's overlay hangs on the scroll view,
             // inside the reader's closure (the proxy lives there),
-            // and it is laid out against the frame height frozen at first layout
-            // (see `indexFrameHeight`), so nothing about scrolling —
+            // and it is laid out against the resting frame height
+            // frozen in `indexFrameHeight`, so nothing about scrolling —
             // the tab bar minimizing, the accessory's safe area moving,
             // the header collapsing — can shift it.
             .overlay(alignment: .trailing) {
@@ -186,11 +199,19 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
                             }
                             .frame(width: geometry.size.width, height: frameHeight)
                             // Capture the resting frame: once on
-                            // first layout, then only when the width
-                            // changes (rotation, resize) — a height
-                            // change at the same width is exactly the
-                            // scroll-driven chrome movement the freeze
-                            // exists to ignore.
+                            // first layout, then re-captured from
+                            // scratch only when the width changes
+                            // (rotation, resize). A height change at
+                            // the same width is settled by the
+                            // minimum rule (see `indexFrameHeight`):
+                            // a smaller height is the layout relaxing
+                            // into its rest state — the frames right
+                            // after the push transition can start
+                            // from the grown, scrolled geometry — so
+                            // the freeze adopts it, while a larger
+                            // height is exactly the scroll-driven
+                            // chrome movement the freeze exists to
+                            // ignore.
                             Color.clear
                                 .onAppear {
                                     indexFrameHeight = geometry.size.height
@@ -199,6 +220,11 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
                                 .onChange(of: geometry.size.width) { _ in
                                     indexFrameHeight = geometry.size.height
                                     indexFrameWidth = geometry.size.width
+                                }
+                                .onChange(of: geometry.size.height) { _ in
+                                    if geometry.size.width == indexFrameWidth, geometry.size.height < indexFrameHeight {
+                                        indexFrameHeight = geometry.size.height
+                                    }
                                 }
                         }
                     }

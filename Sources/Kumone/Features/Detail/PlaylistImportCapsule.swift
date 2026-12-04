@@ -5,9 +5,11 @@ import SwiftUI
 /// under the cover / title / play-buttons row, at the header's own
 /// width and type scale (the meta line's 12.5 pt), on a Liquid
 /// Glass card styled after the pages' pinned search capsule —
-/// same glass, same whisper shadow; the shape is a rounded rect
-/// rather than a capsule because the card holds two lines where
-/// the search field holds one. Each of the two collection pages
+/// same glass, same whisper shadow, and the same capsule shape
+/// as everything around it (the search capsule below it, the
+/// play buttons, the mini player are all full capsules with
+/// round ends); the two lines sit inside the capsule with the
+/// search capsule's own padding. Each of the two collection pages
 /// renders it for its own collection, and it renders nothing
 /// while the manager's active (or finished-but-undismissed) job
 /// targets any other collection. While the import runs it is one
@@ -52,14 +54,17 @@ struct PlaylistImportHeaderProgress: View {
     }
 
     /// The row on its Liquid Glass card: the pinned search
-    /// capsule's treatment — the app's glass with a whisper of a
-    /// shadow — stretched to the header's full width.
+    /// capsule's treatment, verbatim — a full capsule in the
+    /// app's glass with a whisper of a shadow, the search
+    /// capsule's own padding (14 horizontal, 10 vertical, which
+    /// gives the two lines comfortable room inside the round
+    /// ends) — stretched to the header's full width.
     private func glassCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .compatGlass(in: RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous))
+            .compatGlass(in: Capsule())
             // The search capsule's whisper shadow, verbatim.
             .shadow(color: .black.opacity(0.08), radius: 6, y: 1)
     }
