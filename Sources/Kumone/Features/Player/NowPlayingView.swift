@@ -2873,9 +2873,9 @@ struct NowPlayingScrubber: View {
 
     @State private var isDragging = false
     @State private var dragProgress: Double = 0
-    /// Right label shows the remaining time (Apple style) by default;
-    /// tapping it toggles back to the total duration.
-    @State private var showsRemainingTime = true
+    /// Right label shows the total duration by default;
+    /// tapping it toggles to the remaining time.
+    @State private var showsRemainingTime = false
 
     private var fraction: Double {
         guard player.duration > 0 else { return 0 }

@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.7.3 - 2026-12-04
+
+### Improved
+
+- **iOS**: The Now Playing progress bar's right time label now shows the total duration by default; tapping it still toggles to the remaining time.
+
+---
+
+### 改进
+
+- **iOS**：播放页进度条右侧的时间标签默认改为显示总时长，点按仍可切换为剩余时间。
+
 ## 1.7.2 - 2026-12-04
 
 ### Improved
