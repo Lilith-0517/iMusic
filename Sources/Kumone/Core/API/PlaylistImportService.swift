@@ -13,7 +13,7 @@ struct PlaylistImportSourceTrack: Hashable {
 var title: String
 var artists: [String]
 
-var primaryArtist: String { artists.first?? ""}
+var primaryArtist: String { artists.first ?? ""}
 var artistDisplay: String { artists.joined(separator: " / ")}
 }
 
