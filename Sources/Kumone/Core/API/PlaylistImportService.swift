@@ -102,103 +102,15 @@ enum PlaylistImportFetcher {
         return parseLink(final)
     }
 
-    /// The full track list of a NetEase playlist, in playlist order.
-    /// The detail response embeds only part of the tracks on large
-    /// playlists, so the remainder is filled in by id (the same
-    /// paging `PlaylistContent` uses).
+    /// BISECT ITERATION: the NetEase/QQ fetch bodies are stubbed to
+    /// isolate the exit-65 build failure; link parsing, text parsing,
+    /// the matcher and the runner remain the full implementation.
     static func fetchNetEase(id: Int) async throws -> (name: String, tracks: [PlaylistImportSourceTrack]) {
-        let response: MusicAPI.PlaylistDetailResponse
-        do {
-            response = try await MusicAPI.playlistDetail(id: id)
-        } catch {
-            throw PlaylistImportError.fetchFailed(
-                String(localized: "读取网易云歌单失败：\(error.localizedDescription)"))
-        }
-        let detail = response.playlist
-        var tracks = detail.tracks
-        let allIDs = detail.trackIds.map(\.id)
-        if tracks.count < allIDs.count {
-            let have = Set(tracks.map(\.id))
-            let remaining = allIDs.filter { !have.contains($0) }
-            for chunkStart in stride(from: 0, to: remaining.count, by: 500) {
-                let chunk = Array(remaining.dropFirst(chunkStart).prefix(500))
-                let part = try await MusicAPI.songDetails(ids: chunk)
-                tracks += part.songs
-            }
-            var byID: [Int: Track] = [:]
-            for track in tracks where byID[track.id] == nil {
-                byID[track.id] = track
-            }
-            var ordered: [Track] = []
-            ordered.reserveCapacity(allIDs.count)
-            for wantedID in allIDs {
-                if let track = byID[wantedID] {
-                    ordered.append(track)
-                }
-            }
-            tracks = ordered
-        }
-        var sourceTracks: [PlaylistImportSourceTrack] = []
-        sourceTracks.reserveCapacity(tracks.count)
-        for track in tracks {
-            var artistNames: [String] = []
-            for artist in track.artists {
-                artistNames.append(artist.name)
-            }
-            sourceTracks.append(PlaylistImportSourceTrack(title: track.name, artists: artistNames))
-        }
-        return (detail.name, sourceTracks)
+        throw PlaylistImportError.fetchFailed("bisect")
     }
 
-    /// The full track list of a QQ Music playlist via the public
-    /// `fcg_ucc_getcdinfo_byids_cp` endpoint (verified live: plain
-    /// JSON with `format=json`, `cdlist[0].songlist` carries
-    /// `songname` + `singer[].name` for the whole playlist at once).
     static func fetchQQ(id: String) async throws -> (name: String, tracks: [PlaylistImportSourceTrack]) {
-        let url = "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg"
-            + "?type=1&json=1&utf8=1&onlysong=0&disstid=\(id)&format=json&g_tk=5381"
-            + "&loginUin=0&hostUin=0&inCharset=utf8&outCharset=utf-8&notice=0"
-            + "&platform=yqq&needNewCode=0"
-        var request = URLRequest(url: URL(string: url)!)
-        request.timeoutInterval = 20
-        request.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer")
-        request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
-        let object: [String: Any]
-        do {
-            let (data, _) = try await URLSession.shared.data(for: request)
-            guard let parsed = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                throw PlaylistImportError.fetchFailed(String(localized: "读取 QQ 歌单失败：返回内容无法解析"))
-            }
-            object = parsed
-        } catch let error as PlaylistImportError {
-            throw error
-        } catch {
-            throw PlaylistImportError.fetchFailed(
-                String(localized: "读取 QQ 歌单失败：\(error.localizedDescription)"))
-        }
-        guard let cdlist = object["cdlist"] as? [[String: Any]],
-              let cd = cdlist.first,
-              let songlist = cd["songlist"] as? [[String: Any]]
-        else {
-            throw PlaylistImportError.fetchFailed(
-                String(localized: "读取 QQ 歌单失败：歌单不存在或未公开"))
-        }
-        var tracks: [PlaylistImportSourceTrack] = []
-        tracks.reserveCapacity(songlist.count)
-        for item in songlist {
-            guard let name = item["songname"] as? String, !name.isEmpty else { continue }
-            var singers: [String] = []
-            if let singerList = item["singer"] as? [[String: Any]] {
-                for singer in singerList {
-                    if let singerName = singer["name"] as? String {
-                        singers.append(singerName)
-                    }
-                }
-            }
-            tracks.append(PlaylistImportSourceTrack(title: name, artists: singers))
-        }
-        let playlistName = cd["dissname"] as? String ?? ""
-        return (playlistName, tracks)
+        throw PlaylistImportError.fetchFailed("bisect")
     }
 
     /// Text mode: one song per line, `歌名 - 歌手` or a bare `歌名`.
