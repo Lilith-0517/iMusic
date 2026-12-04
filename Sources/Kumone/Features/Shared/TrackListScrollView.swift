@@ -13,19 +13,12 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
     /// rows passing underneath it. On macOS it is stacked directly
     /// under the header inside the table's header block.
     var pinnedAccessory: AnyView? = nil
-    /// The A–Z index strip's inputs, as plain values: the sort in
-    /// effect (nil — or any non-alphabetical sort — hides the
-    /// strip) and the tracks on display, in display order, which
-    /// the strip indexes and jumps within. The scaffold builds the
-    /// bar itself from these, so every page that passes them gets
-    /// the identical strip under identical conditions; the pages
-    /// used to each hand the scaffold a closure building the bar
-    /// from their own sort source, and on the playlist page that
-    /// bar never appeared even though the liked page's did — with
-    /// the construction in one place, there is nothing left to
-    /// diverge. Ignored on macOS.
-    var indexSort: LocalPlaylistSort? = nil
-    var indexTracks: [Track] = []
+    /// Optional trailing-edge overlay for the iOS list (e.g. an A–Z
+    /// index bar), built with the scroll view's proxy so it can jump
+    /// the list. The second argument is the height of the track-rows
+    /// viewport the overlay is centered in (see the insets below), so
+    /// the strip can tighten to fit it. Ignored on macOS.
+    var indexOverlay: ((ScrollViewProxy, CGFloat) -> AnyView?)? = nil
     /// Hide the scroll indicators on iOS. Off by default so pages
     /// that want the system scroll bar keep it; the local playlist
     /// and Liked Songs pages opt in.
@@ -39,25 +32,12 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
     /// before iOS 26, where the floating chrome overlays the scroll
     /// frame; on iOS 26 the tab view's bottom accessory already ends
     /// the frame above the mini player (see
-    /// `effectiveIndexBottomInset`). Only used when the index
-    /// strip renders.
+    /// `effectiveIndexBottomInset`). Only used when `indexOverlay`
+    /// renders content.
     var indexTopInset: CGFloat = 0
     var indexBottomInset: CGFloat = 0
     var style: TrackRowStyle = .full
     var spacing: CGFloat = 20
-    /// Frozen height of the page frame the index overlay is laid
-    /// out against, captured at the frame's first layout (with the
-    /// width it belongs to). The strip's region must not follow the
-    /// scroll view's live frame: on iOS 26 the tab bar minimizes
-    /// when scrolling starts and the bottom accessory's safe area
-    /// shifts with it, so a region derived from the live frame
-    /// re-centers the strip a few points lower the moment a scroll
-    /// begins. The frozen frame keeps the strip exactly where it
-    /// sits at rest, at any scroll offset; it is re-captured only
-    /// when the width changes (rotation, multitasking resize),
-    /// never by scrolling.
-    @State private var indexFrameHeight: CGFloat = 0
-    @State private var indexFrameWidth: CGFloat = 0
     @ViewBuilder var header: () -> Header
     @ViewBuilder var rows: (TrackListView.Layout) -> Rows
     @ViewBuilder var footer: () -> Footer
@@ -129,78 +109,44 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
             // an unpainted scroll view.
             .background(Platform.windowBackgroundColor)
             .scrollIndicators(hidesScrollIndicators ? .hidden : .automatic)
-        }
-        // The index strip's overlay hangs on the scroll-view reader —
-        // the page frame — not on the scroll view itself, and it is
-        // laid out against the frame height frozen at first layout
-        // (see `indexFrameHeight`), so nothing about scrolling —
-        // the tab bar minimizing, the accessory's safe area moving,
-        // the header collapsing — can shift it.
-        .overlay(alignment: .trailing) {
-            if let indexSort, let stripLetters = AlphabetIndex.strip(for: indexSort) {
-                GeometryReader { geometry in
-                    // The track-rows viewport: from just below
-                    // the header + pinned search capsule to just
-                    // above the mini player. Fixed spacers hold
-                    // those two zones and the flexible pair
-                    // centers the strip between them; the strip
-                    // itself is told the region's height so it
-                    // can tighten to fit. The spacers don't
-                    // hit-test, so row touches along the trailing
-                    // edge still land on the rows except on the
-                    // strip itself. The horizontal claim needs
-                    // its own spacer: a stack is only as wide as
-                    // its widest child, so the vertical stack on
-                    // its own is strip-width, and the full-width
-                    // frame wrapper centered that narrow stack
-                    // mid-screen no matter what alignment the
-                    // stack itself used — the leading spacer is
-                    // what actually pushes the strip out to the
-                    // trailing edge.
-                    let frameHeight = (indexFrameHeight > 0 && indexFrameWidth == geometry.size.width)
-                        ? indexFrameHeight
-                        : geometry.size.height
-                    let regionHeight = max(
-                        frameHeight - indexTopInset - effectiveIndexBottomInset, 0)
-                    ZStack {
-                        HStack(spacing: 0) {
-                            Spacer(minLength: 0)
-                            VStack(spacing: 0) {
-                                Spacer()
-                                    .frame(height: indexTopInset)
+            .overlay(alignment: .trailing) {
+                if let indexOverlay {
+                    GeometryReader { geometry in
+                        // The track-rows viewport: from just below
+                        // the header + pinned search capsule to just
+                        // above the mini player. Fixed spacers hold
+                        // those two zones and the flexible pair
+                        // centers the strip between them; the strip
+                        // itself is told the region's height so it
+                        // can tighten to fit. The spacers don't
+                        // hit-test, so row touches along the trailing
+                        // edge still land on the rows except on the
+                        // strip itself. The horizontal claim needs
+                        // its own spacer: a stack is only as wide as
+                        // its widest child, so the vertical stack on
+                        // its own is strip-width, and the full-width
+                        // frame wrapper centered that narrow stack
+                        // mid-screen no matter what alignment the
+                        // stack itself used — the leading spacer is
+                        // what actually pushes the strip out to the
+                        // trailing edge.
+                        let regionHeight = max(
+                            geometry.size.height - indexTopInset - effectiveIndexBottomInset, 0)
+                        if let indexView = indexOverlay(proxy, regionHeight) {
+                            HStack(spacing: 0) {
                                 Spacer(minLength: 0)
-                                AlphabetIndexBar(
-                                    letters: stripLetters,
-                                    presentLetters: AlphabetIndex.presentLetters(in: indexTracks, sort: indexSort),
-                                    availableHeight: regionHeight
-                                ) { letter in
-                                    guard let target = AlphabetIndex.firstTrack(in: indexTracks, sort: indexSort, letter: letter) else { return }
-                                    withAnimation(.easeInOut(duration: 0.2)) {
-                                        proxy.scrollTo(target.id, anchor: .top)
-                                    }
+                                VStack(spacing: 0) {
+                                    Spacer()
+                                        .frame(height: indexTopInset)
+                                    Spacer(minLength: 0)
+                                    indexView
+                                    Spacer(minLength: 0)
+                                    Spacer()
+                                        .frame(height: effectiveIndexBottomInset)
                                 }
-                                .padding(.trailing, 2)
-                                Spacer(minLength: 0)
-                                Spacer()
-                                    .frame(height: effectiveIndexBottomInset)
                             }
+                            .frame(width: geometry.size.width, height: geometry.size.height)
                         }
-                        .frame(width: geometry.size.width, height: frameHeight)
-                        // Capture the resting frame: once on
-                        // first layout, then only when the width
-                        // changes (rotation, resize) — a height
-                        // change at the same width is exactly the
-                        // scroll-driven chrome movement the freeze
-                        // exists to ignore.
-                        Color.clear
-                            .onAppear {
-                                indexFrameHeight = geometry.size.height
-                                indexFrameWidth = geometry.size.width
-                            }
-                            .onChange(of: geometry.size.width) { _ in
-                                indexFrameHeight = geometry.size.height
-                                indexFrameWidth = geometry.size.width
-                            }
                     }
                 }
             }
