@@ -335,12 +335,16 @@ private struct DownloadTaskRow: View {
                 if let fraction, [.downloading, .waitingNetwork, .paused].contains(job.status) {
                     ProgressView(value: fraction)
                         .tint(Theme.accent).controlSize(.small)
-                } else if job.status.isWorking {
-                    // Still resolving a URL, or the total size is unknown:
-                    // an indeterminate spinner, never invented numbers.
-                    ProgressView().controlSize(.small)
                 }
-                HStack {
+                HStack(spacing: 6) {
+                    if job.status.isWorking,
+                       !(fraction != nil && [.downloading, .waitingNetwork, .paused].contains(job.status)) {
+                        // Still resolving a URL, verifying, or the total
+                        // size is unknown: an indeterminate spinner on the
+                        // same line as the status text — never invented
+                        // numbers beside it.
+                        ProgressView().controlSize(.small)
+                    }
                     if showsNumbers, let sizeText, let fraction {
                         Text("\(sizeText) · \(Int((fraction * 100).rounded()))%")
                             .monospacedDigit()

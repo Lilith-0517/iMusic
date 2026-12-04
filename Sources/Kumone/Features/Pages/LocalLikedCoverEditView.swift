@@ -2,26 +2,25 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The cover editor for 我喜欢的音乐: the collection is a system
+/// The cover editor for 我喜欢的音乐, presented as a centered popup
+/// card rather than a bottom sheet: the collection is a system
 /// collection — its name is fixed and it cannot be deleted — so the
-/// edit sheet from a local playlist reduces to just the custom cover.
-/// The pickers mirror `LocalPlaylistEditView`'s cover section.
+/// edit reduces to just the custom cover. The host view shows this in
+/// an overlay; tapping the dimmed backdrop or 取消 dismisses it. The
+/// pickers mirror `LocalPlaylistEditView`'s cover section.
 struct LocalLikedCoverEditView: View {
+    @Binding var isPresented: Bool
     @EnvironmentObject private var account: AccountStore
-    @Environment(\.dismiss) private var dismiss
     @State private var photoItem: PhotosPickerItem?
     @State private var showFilePicker = false
 
     var body: some View {
-        NavigationStack {
-            coverPresenter(content: form)
-                .navigationTitle("封面")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("关闭") { dismiss() }
-                    }
-                }
+        ZStack {
+            Color.black.opacity(0.3)
+                .ignoresSafeArea()
+                .onTapGesture { close() }
+            coverPresenter(content: card)
+                .padding(.horizontal, 44)
         }
         .onChange(of: photoItem) { item in
             guard let item else { return }
@@ -32,37 +31,78 @@ struct LocalLikedCoverEditView: View {
                     ToastCenter.shared.show(String(localized: "图片读取失败"))
                 }
                 photoItem = nil
+                close()
             }
         }
     }
 
-    private var form: some View {
-        Form {
-            Section("封面") {
-                HStack(spacing: 12) {
-                    coverPreview
-                        .frame(width: 56, height: 56)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    Text(account.localLikedCustomCoverFileName != nil ? "自定义封面" : "默认爱心封面")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                }
-                PhotosPicker(selection: $photoItem, matching: .images) {
-                    Label("从相册选择", systemImage: "photo.on.rectangle")
-                }
-                Button {
-                    showFilePicker = true
-                } label: {
-                    Label("从文件选择", systemImage: "folder")
-                }
-                if account.localLikedCustomCoverFileName != nil {
-                    Button("移除自定义封面", role: .destructive) {
-                        account.removeLocalLikedCover()
-                        ToastCenter.shared.show(String(localized: "已恢复为默认封面"))
-                    }
-                }
+    private var card: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 8) {
+                coverPreview
+                    .frame(width: 72, height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                Text("封面")
+                    .font(.system(size: 16, weight: .semibold))
+                Text(account.localLikedCustomCoverFileName != nil ? "自定义封面" : "默认封面")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.secondary)
             }
+            .padding(.top, 20)
+            .padding(.bottom, 16)
+
+            Divider()
+            PhotosPicker(selection: $photoItem, matching: .images) {
+                optionLabel("从相册选择", systemImage: "photo.on.rectangle")
+            }
+            Divider()
+            Button {
+                showFilePicker = true
+            } label: {
+                optionLabel("从文件选择", systemImage: "folder")
+            }
+            .buttonStyle(.plain)
+            if account.localLikedCustomCoverFileName != nil {
+                Divider()
+                Button {
+                    account.removeLocalLikedCover()
+                    ToastCenter.shared.show(String(localized: "已恢复为默认封面"))
+                    close()
+                } label: {
+                    optionLabel("恢复默认封面", systemImage: "arrow.uturn.backward")
+                }
+                .buttonStyle(.plain)
+            }
+            Divider()
+            Button {
+                close()
+            } label: {
+                Text("取消")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: .black.opacity(0.15), radius: 20, y: 8)
+        .frame(maxWidth: 320)
+    }
+
+    private func optionLabel(_ title: String, systemImage: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: systemImage)
+                .frame(width: 24)
+            Text(title)
+                .font(.system(size: 15))
+            Spacer()
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 18)
+        .frame(height: 48)
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -72,7 +112,7 @@ struct LocalLikedCoverEditView: View {
                 .background(Color.secondary.opacity(0.12))
         } else {
             Image(systemName: "heart.fill")
-                .font(.system(size: 24))
+                .font(.system(size: 30))
                 .foregroundStyle(Theme.accent)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.accent.opacity(0.12))
@@ -92,6 +132,7 @@ struct LocalLikedCoverEditView: View {
                 } else {
                     ToastCenter.shared.show(String(localized: "图片读取失败"))
                 }
+                close()
             }
             .ignoresSafeArea()
         }
@@ -103,6 +144,7 @@ struct LocalLikedCoverEditView: View {
             } else if case .failure = result {
                 ToastCenter.shared.show(String(localized: "图片读取失败"))
             }
+            close()
         }
         #endif
     }
@@ -113,5 +155,9 @@ struct LocalLikedCoverEditView: View {
         } else {
             ToastCenter.shared.show(String(localized: "这张图片无法使用"))
         }
+    }
+
+    private func close() {
+        isPresented = false
     }
 }
