@@ -55,165 +55,21 @@ case bareID(String)
 // MARK: - Source fetching
 
 enum PlaylistImportFetcher {
-/// Extracts the playlist reference from pasted text. Returns nil
-/// when nothing playlist-shaped is in there.
-static func parseLink(_ raw: String) -> PlaylistImportLink? {
-let text = raw.trimmingCharacters(in:.whitespacesAndNewlines)
-guard!text.isEmpty else { return nil}
-if text.allSatisfy(\.isNumber) { return.bareID(text)}
-guard let urlString = firstURL(in: text) else { return nil}
-let lowered = urlString.lowercased()
-if lowered.contains("163.com") || lowered.contains("music.126.net") {
-if let id = firstCapture(in: urlString, pattern: "[?&#]id=(\\d+)"),
-let intID = Int(id) {
-return.netease(intID)
-}
-return nil
-}
-if lowered.contains("qq.com") {
-if let diss = firstCapture(in: urlString, pattern: "[?&#]disstid=(\\d+)")
-?? firstCapture(in: urlString, pattern: "[?&#]id=(\\d+)")
-?? firstCapture(in: urlString, pattern: "/playlist/(\\d+)")
-?? firstCapture(in: urlString, pattern: "[?&]__=(\\d+)") {
-return.qq(diss)
-}
-return nil
-}
-return nil
-}
+    // Bisect E stubs: the real fetch/parse bodies are removed to
+    // isolate the exit-65 build failure inside the import service.
+    static func parseLink(_ raw: String) -> PlaylistImportLink? { nil }
 
-/// NetEase short links (163cn.tv) redirect to the real playlist
-/// URL; following the redirect once is enough to parse the id out
-/// of the final address.
-static func resolveShortLink(_ raw: String) async -> PlaylistImportLink? {
-guard let urlString = firstURL(in: raw), let url = URL(string: urlString) else { return nil}
-var request = URLRequest(url: url)
-request.timeoutInterval = 15
-guard let (_, response) = try? await URLSession.shared.data(for: request),
-let final = response.url?.absoluteString else { return nil}
-return parseLink(final)
-}
+    static func resolveShortLink(_ raw: String) async -> PlaylistImportLink? { nil }
 
-/// The full track list of a NetEase playlist, in playlist order.
-/// The detail response embeds only part of the tracks on large
-/// playlists, so the remainder is filled in by id (the same
-/// paging `PlaylistContent` uses).
-static func fetchNetEase(id: Int) async throws -> (name: String, tracks: [PlaylistImportSourceTrack]) {
-let response: MusicAPI.PlaylistDetailResponse
-do {
-response = try await MusicAPI.playlistDetail(id: id)
-} catch {
-throw PlaylistImportError.fetchFailed(
-String(localized: "读取网易云歌单失败：\(error.localizedDescription)"))
-}
-let detail = response.playlist
-var tracks = detail.tracks
-let allIDs = detail.trackIds.map(\.id)
-if tracks.count < allIDs.count {
-let have = Set(tracks.map(\.id))
-let remaining = allIDs.filter {!have.contains($0)}
-for chunkStart in stride(from: 0, to: remaining.count, by: 500) {
-let chunk = Array(remaining.dropFirst(chunkStart).prefix(500))
-let part = try await MusicAPI.songDetails(ids: chunk)
-tracks += part.songs
-}
-let byID = Dictionary(tracks.map { ($0.id, $0)}, uniquingKeysWith: { first, _ in first})
-tracks = allIDs.compactMap { byID[$0]}
-}
-return (detail.name, tracks.map {
-PlaylistImportSourceTrack(title: $0.name, artists: $0.artists.map(\.name))
-})
-}
+    static func fetchNetEase(id: Int) async throws -> (name: String, tracks: [PlaylistImportSourceTrack]) {
+        throw PlaylistImportError.fetchFailed("bisect")
+    }
 
-/// The full track list of a QQ Music playlist via the public
-/// `fcg_ucc_getcdinfo_byids_cp` endpoint (verified live: plain
-/// JSON with `format=json`, `cdlist[0].songlist` carries
-/// `songname` + `singer[].name` for the whole playlist at once).
-static func fetchQQ(id: String) async throws -> (name: String, tracks: [PlaylistImportSourceTrack]) {
-let url = "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg"
-+ "?type=1&json=1&utf8=1&onlysong=0&disstid=\(id)&format=json&g_tk=5381"
-+ "&loginUin=0&hostUin=0&inCharset=utf8&outCharset=utf-8&notice=0"
-+ "&platform=yqq&needNewCode=0"
-var request = URLRequest(url: URL(string: url)!)
-request.timeoutInterval = 20
-request.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer")
-request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
-let object: [String: Any]
-do {
-let (data, _) = try await URLSession.shared.data(for: request)
-guard let parsed = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-throw PlaylistImportError.fetchFailed(String(localized: "读取 QQ 歌单失败：返回内容无法解析"))
-}
-object = parsed
-} catch let error as PlaylistImportError {
-throw error
-} catch {
-throw PlaylistImportError.fetchFailed(
-String(localized: "读取 QQ 歌单失败：\(error.localizedDescription)"))
-}
-guard let cd = (object["cdlist"] as? [[String: Any]])?.first,
-let songlist = cd["songlist"] as? [[String: Any]]
-else {
-throw PlaylistImportError.fetchFailed(
-String(localized: "读取 QQ 歌单失败：歌单不存在或未公开"))
-}
-let tracks = songlist.compactMap { item -> PlaylistImportSourceTrack? in
-guard let name = item["songname"] as? String,!name.isEmpty else { return nil}
-let singers = (item["singer"] as? [[String: Any]]?? [])
-.compactMap { $0["name"] as? String}
-return PlaylistImportSourceTrack(title: name, artists: singers)
-}
-return (cd["dissname"] as? String?? "", tracks)
-}
+    static func fetchQQ(id: String) async throws -> (name: String, tracks: [PlaylistImportSourceTrack]) {
+        throw PlaylistImportError.fetchFailed("bisect")
+    }
 
-/// Text mode: one song per line, `歌名 - 歌手` or a bare `歌名`.
-/// The first separator splits title from artist; anything after it
-/// (including further separators) belongs to the artist side.
-static func parseText(_ raw: String) -> [PlaylistImportSourceTrack] {
-let separators = [" - ", " – ", " — ", " － ", "－"]
-return raw.components(separatedBy:.newlines).compactMap { line in
-let trimmed = line.trimmingCharacters(in:.whitespaces)
-guard!trimmed.isEmpty else { return nil}
-for separator in separators {
-if let range = trimmed.range(of: separator) {
-let title = String(trimmed[..<range.lowerBound])
-.trimmingCharacters(in:.whitespaces)
-let artist = String(trimmed[range.upperBound...])
-.trimmingCharacters(in:.whitespaces)
-guard!title.isEmpty else { return nil}
-return PlaylistImportSourceTrack(
-title: title,
-artists: artist.isEmpty? []: [artist])
-}
-}
-return PlaylistImportSourceTrack(title: trimmed, artists: [])
-}
-}
-
-// MARK: Parsing helpers
-
-private static func firstURL(in text: String) -> String? {
-if let range = text.range(of: "https?://[^\\s\"'<>]+", options:.regularExpression) {
-return String(text[range])
-}
-// Scheme-less share text ("music.163.com/playlist?id=…").
-for host in ["music.163.com", "y.qq.com"] {
-if let range = text.range(of: host) {
-let tail = text[range.lowerBound...].prefix {!$0.isWhitespace}
-return "https://" + tail
-}
-}
-return nil
-}
-
-private static func firstCapture(in text: String, pattern: String) -> String? {
-guard let regex = try? NSRegularExpression(pattern: pattern),
-let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-match.numberOfRanges > 1,
-let range = Range(match.range(at: 1), in: text)
-else { return nil}
-return String(text[range])
-}
+    static func parseText(_ raw: String) -> [PlaylistImportSourceTrack] { [] }
 }
 
 // MARK: - Text normalization
