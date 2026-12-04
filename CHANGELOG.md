@@ -7,6 +7,11 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.15 - 2026-12-04
+
+- 构建修复（续）：字母索引条的统一生成恢复——脚手架按传入的排序与歌曲自行生成索引条，歌单页与「喜欢」页共用同一套实现。其余内容与 1.9.8 / 1.9.9 条目一致；余下待恢复的只有迷你播放条的 `isEnabled` 附件写法。
+- Build repair (continued): the index strip's unified construction returns — the scaffold builds the strip itself from the sort and tracks it is given, one implementation shared by the playlist and 「喜欢」 pages. Everything else is as described in the 1.9.8 / 1.9.9 entries; the only piece still to restore is the mini-player's `isEnabled` accessory form.
+
 ## 1.9.14 - 2026-12-04
 
 - 构建修复：索引条冻结定位恢复，写法修正——浮层回到滚动视图上、留在 ScrollViewReader 的闭包内（代理只在那里有效；此前把浮层挂到闭包之外正是 1.9.8 起编译失败的原因）。其余内容与 1.9.8 / 1.9.9 条目一致。
