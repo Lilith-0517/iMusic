@@ -10,6 +10,7 @@ public struct KumoneApp: App {
     @StateObject private var account = AccountStore.shared
     @StateObject private var settings = SettingsManager.shared
     @StateObject private var toasts = ToastCenter.shared
+    @StateObject private var importManager = PlaylistImportManager.shared
     @StateObject private var shortcuts = ShortcutManager.shared
     @Environment(\.openWindow) private var openWindow
 
@@ -22,6 +23,7 @@ public struct KumoneApp: App {
                 .environmentObject(account)
                 .environmentObject(settings)
                 .environmentObject(toasts)
+                .environmentObject(importManager)
                 .tint(Theme.accent)
                 .preferredColorScheme(settings.appearance.colorScheme)
                 .frame(minWidth: Theme.Layout.minWindowWidth,

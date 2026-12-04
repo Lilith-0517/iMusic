@@ -13,6 +13,9 @@ struct MainWindow: View {
     /// Whether the main window is on screen at all — the page is put away
     /// while it is not (miniaturised or hidden), see the overlay below.
     @ObservedObject private var windowVisibility = MainWindowVisibility.shared
+    /// Observed so the background-import capsule below appears,
+    /// updates, and animates with the manager's phase.
+    @ObservedObject private var importManager = PlaylistImportManager.shared
     /// Observed so a 主题色 change re-renders the tree (Theme.accent reads
     /// the store's persisted components at render time).
     @ObservedObject private var themeStore = AppThemeStore.shared
@@ -313,8 +316,18 @@ struct MainWindow: View {
                     .padding(.top, 12)
             }
         }
+        // The background-import capsule floats above the player bar,
+        // the same app-wide progress surface as on iOS.
+        .overlay(alignment: .bottom) {
+            PlaylistImportCapsule()
+                .padding(.horizontal, 16)
+                .padding(.bottom, 84)
+                .frame(maxWidth: 520)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
         .animation(AppAnimation.smooth, value: player.showNowPlaying)
         .animation(.spring(duration: 0.3), value: toasts.current)
+        .animation(.spring(duration: 0.3), value: importManager.phase)
     }
 
     private var detailStack: some View {

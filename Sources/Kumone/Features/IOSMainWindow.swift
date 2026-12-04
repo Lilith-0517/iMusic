@@ -14,6 +14,9 @@ public struct IOSMainWindow: View {
     /// Observed so the legacy custom chrome below can hide itself
     /// while a page (multi-select) asks for the full height.
     @StateObject private var chromeVisibility = ChromeVisibility.shared
+    /// Owns background playlist imports at the app level, so a job
+    /// started from the import sheet survives the sheet closing.
+    @StateObject private var importManager = PlaylistImportManager.shared
     @Namespace private var nowPlayingTransition
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.scenePhase) private var scenePhase
@@ -57,6 +60,7 @@ public struct IOSMainWindow: View {
             .environmentObject(settings)
             .environmentObject(toasts)
             .environmentObject(artworkStore)
+            .environmentObject(importManager)
             .tint(Theme.accent)
             .preferredColorScheme(settings.appearance.colorScheme)
             .environment(\.openLogin, { showLogin = true })
@@ -121,8 +125,21 @@ public struct IOSMainWindow: View {
                 }
                 .padding(.top, 8)
             }
+            // The background-import capsule floats above the bottom
+            // chrome — tab bar plus, while something is playing, the
+            // mini player — in both phone tab interfaces. On iPad the
+            // embedded MainWindow hosts its own capsule overlay.
+            .overlay(alignment: .bottom) {
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    PlaylistImportCapsule()
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, player.hasCurrentTrack ? 126 : 72)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
             .animation(.spring(duration: 0.3), value: toasts.current)
             .animation(.spring(duration: 0.35), value: player.hasCurrentTrack)
+            .animation(.spring(duration: 0.3), value: importManager.phase)
     }
 
     @ViewBuilder

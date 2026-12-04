@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.0 - 2026-12-04
+
+### Added
+
+- **iOS**: Playlist import now runs in the background: tapping 开始导入 validates and reads the source list in the sheet, then hands the job to an app-level import manager, confirms with a single 「已开始导入」 alert, and dismisses — a floating Liquid Glass capsule above the mini player shows 「正在导入到「歌单名」」 with the live count and a progress bar while it runs, then switches to the result summary （已导入 / 已跳过）, with any 未找到 songs one tap away in the full result list. Opening the import sheet while an import is running shows that import's progress instead of the start form, and imports keep the exact same matching and dedupe behavior as before.
+
+---
+
+### 新增
+
+- **iOS**：导入歌单改为后台执行：在面板里点「开始导入」会先校验并读取来源歌单，然后把任务交给全局导入管理器，只弹一个「已开始导入」确认框即可关掉面板；导入期间，迷你播放器上方悬浮一颗 Liquid Glass 胶囊，显示「正在导入到「歌单名」」、实时计数与进度条，完成后切换为结果摘要（已导入 / 已跳过），未找到的歌曲可点开查看完整名单。导入进行中再次打开导入面板，会显示当前进度而不是开始表单；匹配与去重规则与之前完全一致。
+
 ## 1.8.1 - 2026-12-04
 
 ### Improved
