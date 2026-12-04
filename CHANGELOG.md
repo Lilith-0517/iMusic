@@ -7,6 +7,20 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.10.2 - 2026-12-04
+
+### Fixed
+
+- **iOS**: The A–Z index strip now shows the current section at all times. The letter of the section at the top of the list is emphasized (white and bold on the filled accent disc) as the list scrolls by any means — swiping anywhere on the list, not only while a finger is on the strip — and it stays emphasized when scrolling stops, as a standing current-section indicator. Previously the emphasis existed only under a scrubbing finger. Scrubbing the strip still works and drives the same indicator.
+- **Sorting**: Title, artist and album A–Z sorts now interleave all languages in one merged order over each field's transliterated reading — 爱情买卖 lands among the A titles, 绊 before 壁上观 before ブルーバード in the B's — with ties falling through to the key's later characters. The comparison went through the `en_US_POSIX` collator, whose primary weights follow codepoint order: every key starting with an uppercase letter (an untouched Latin title) sorted before every key starting with a lowercase one (transliteration output is lowercase), so Latin-script titles formed one block and the transliterated titles another, each ordered internally but never merged. The comparison is now a plain case-insensitive lexicographic compare over the transliterated key — the same key the index strip reads its section letters from, so the order and the strip agree.
+
+---
+
+### 修复
+
+- **iOS**：A–Z 字母条现在始终显示当前分区。无论用何种方式滚动列表——在列表任意位置滑动，而不只是手指按在字母条上——位于列表顶部的分区字母都会凸显（主题色圆盘、白字加粗），滚动停下后保持显示，成为常驻的当前分区指示。此前只有手指在字母条上滑动时才有凸显。在字母条上滑动仍然可用，并驱动同一个指示。
+- **排序**：标题、歌手、专辑的 A–Z 排序现在把所有语言按各字段的拉丁化读法合并成一个顺序——爱情买卖排进 A 区，绊、壁上观、ブルーバード依次排在 B 区——前面相同就继续比后面的字。此前比较走的是 `en_US_POSIX` 排序器，其主权重按码点顺序：首字母大写的键（原文拉丁标题）全部排在首字母小写的键（转写结果是小写）之前，于是拉丁字母标题自成一块、转写标题自成一块，各自内部有序却从不交错。现改为对转写键做不分大小写的逐字字典序比较；字母条读取的分区字母与排序用的是同一个键，两者一致。
+
 ## 1.10.1 - 2026-12-04
 
 ### Fixed

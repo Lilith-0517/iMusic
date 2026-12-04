@@ -46,6 +46,12 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
     var indexBottomInset: CGFloat = 0
     var style: TrackRowStyle = .full
     var spacing: CGFloat = 20
+    /// The A–Z section at the top of the window, tracked from the
+    /// rows' viewport frames while the index strip is showing
+    /// (see `trackViewportFramesChanged`). The strip presents it
+    /// as a standing indicator: it follows scrolling from anywhere
+    /// on the list and persists when scrolling stops.
+    @State private var currentIndexLetter: String?
     @ViewBuilder var header: () -> Header
     @ViewBuilder var rows: (TrackListView.Layout) -> Rows
     @ViewBuilder var footer: () -> Footer
@@ -100,6 +106,15 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
             // an unpainted scroll view.
             .background(Platform.windowBackgroundColor)
             .scrollIndicators(hidesScrollIndicators ? .hidden : .automatic)
+            // The viewport coordinate space the rows report their
+            // frames in while the index strip is showing (reporting
+            // itself is switched by the environment value, and only
+            // then), feeding the strip's current-section indicator.
+            .coordinateSpace(name: TrackRowViewportSpace.name)
+            .environment(\.trackRowViewportReporting, indexSort?.indexKey != nil)
+            .onPreferenceChange(TrackRowViewportFramePreferenceKey.self) { frames in
+                trackViewportFramesChanged(frames)
+            }
             // The index strip's overlay hangs on the scroll view —
             // a non-scrolling container — inside the reader's
             // closure (the proxy lives there). Its placement and
@@ -132,7 +147,8 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
                         AlphabetIndexBar(
                             letters: stripLetters,
                             presentLetters: AlphabetIndex.presentLetters(in: indexTracks, sort: indexSort),
-                            availableHeight: regionHeight
+                            availableHeight: regionHeight,
+                            currentLetter: effectiveCurrentIndexLetter
                         ) { letter in
                             guard let target = AlphabetIndex.firstTrack(in: indexTracks, sort: indexSort, letter: letter) else { return }
                             withAnimation(.easeInOut(duration: 0.2)) {
@@ -148,14 +164,47 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
         }
         #endif
     }
+
+    /// The section letter the index strip presents as current:
+    /// the tracked one once scrolling has reported it; before
+    /// that (and for the first layout) the first displayed
+    /// track's — the list opens on its first section.
+    private var effectiveCurrentIndexLetter: String? {
+        if let currentIndexLetter { return currentIndexLetter }
+        guard let indexSort, let key = indexSort.indexKey,
+              let first = indexTracks.first else { return nil }
+        return TransliteratedTextCompare.indexLetter(for: key(first))
+    }
+
+    /// Feeds the rows' viewport frames into the current-section
+    /// state. The current section is the one the topmost visible
+    /// track belongs to: the first track in display order whose
+    /// frame still crosses the viewport's top edge (its bottom
+    /// edge is below it). Rows only report while the strip is
+    /// showing, and the state is only written when the letter
+    /// actually changes, so a scroll in flight doesn't churn the
+    /// strip — and when scrolling stops, the last letter simply
+    /// stays: a standing indicator, not a scroll effect.
+    private func trackViewportFramesChanged(_ frames: [Int: CGRect]) {
+        guard let indexSort, let key = indexSort.indexKey, !frames.isEmpty else { return }
+        for track in indexTracks {
+            guard let frame = frames[track.id], frame.maxY > 0 else { continue }
+            let letter = TransliteratedTextCompare.indexLetter(for: key(track))
+            if letter != currentIndexLetter { currentIndexLetter = letter }
+            return
+        }
+    }
 }
 
 /// The A–Z index strip along a sorted list's trailing edge (the iOS
 /// Contacts / Apple Music pattern): the full strip is rendered, letters
 /// with entries in the accent color and the rest dimmed and inert.
-/// Tapping a letter — or scrubbing along the strip — jumps the list;
-/// while scrubbing, the letter under the finger is emphasized (white
-/// and bold on a filled accent disc) until the touch ends.
+/// Tapping a letter — or scrubbing along the strip — jumps the list.
+/// One letter is always emphasized (white and bold on a filled accent
+/// disc): the one under the finger while scrubbing, and at all other
+/// times the current section's — the section at the top of the list,
+/// tracked by the scaffold from the rows' viewport frames as the list
+/// scrolls by any means, and left standing when scrolling stops.
 ///
 /// Scrub tracking is deliberately NOT a SwiftUI gesture. The strip
 /// lives in an overlay on the page's scroll view, and a SwiftUI
@@ -183,12 +232,29 @@ struct AlphabetIndexBar: View {
     /// screens), the letter pitch and font tighten so the whole
     /// strip fits inside it, still centered.
     var availableHeight: CGFloat = .infinity
+    /// The current section's letter, tracked by the scaffold from
+    /// the list's scroll position; nil when the caller doesn't
+    /// track it. The standing half of the emphasis (see
+    /// `activeIndex`).
+    var currentLetter: String? = nil
     let onSelect: (String) -> Void
 
     /// Index of the letter currently under the scrubbing finger,
     /// nil when no scrub is in flight. Written only by the scrub
-    /// tracker, and the single value the emphasis renders from.
+    /// tracker.
     @State private var scrubbedIndex: Int?
+
+    /// The index the emphasis renders on: the scrubbed letter
+    /// while a scrub is in flight (the finger is authoritative,
+    /// and the jump it drives lands the list on that same
+    /// section, so the handover on release is seamless);
+    /// otherwise the current section's letter, which follows
+    /// scrolling from anywhere on the list and persists at rest.
+    private var activeIndex: Int? {
+        if let scrubbedIndex { return scrubbedIndex }
+        guard let currentLetter else { return nil }
+        return letters.firstIndex(of: currentLetter)
+    }
     private static let defaultRowHeight: CGFloat = 13.5
 
     private var rowHeight: CGFloat {
@@ -217,14 +283,14 @@ struct AlphabetIndexBar: View {
     private var letterStack: some View {
         VStack(spacing: 0) {
             ForEach(Array(letters.enumerated()), id: \.offset) { index, letter in
-                let isScrubbed = scrubbedIndex == index
+                let isActive = activeIndex == index
                 Text(letter)
-                    .font(.system(size: fontSize, weight: isScrubbed ? .bold : .semibold))
-                    .foregroundStyle(isScrubbed ? .white
+                    .font(.system(size: fontSize, weight: isActive ? .bold : .semibold))
+                    .foregroundStyle(isActive ? .white
                                      : presentLetters.contains(letter)
                                      ? Theme.accent : Theme.accent.opacity(0.3))
                     .frame(width: 16, height: rowHeight)
-                    // The scrubbed letter sits on a filled accent
+                    // The active letter sits on a filled accent
                     // disc — white on accent, the system index
                     // bar's magnification language — so the current
                     // letter reads at a glance. The disc is a
@@ -240,14 +306,14 @@ struct AlphabetIndexBar: View {
                     // scale over 0.12 s, restarting on every
                     // letter change).
                     .background {
-                        if isScrubbed {
+                        if isActive {
                             Circle()
                                 .fill(Theme.accent)
                                 .frame(width: 24, height: 24)
                         }
                     }
-                    .scaleEffect(isScrubbed ? 1.15 : 1)
-                    .zIndex(isScrubbed ? 1 : 0)
+                    .scaleEffect(isActive ? 1.15 : 1)
+                    .zIndex(isActive ? 1 : 0)
             }
         }
     }

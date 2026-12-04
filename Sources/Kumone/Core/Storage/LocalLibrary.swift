@@ -67,10 +67,28 @@ enum TransliteratedTextCompare {
         key.applyingTransform(StringTransform("Any-Latin; Latin-ASCII"), reverse: false) ?? key
     }
 
-    /// Ordering over two already-transliterated keys.
+    /// Ordering over two already-transliterated keys: a plain
+    /// lexicographic comparison of the folded (diacritic-stripped,
+    /// lowercased) keys — one merged order over the whole key,
+    /// every title taking its place by the letters of its reading
+    /// whatever its original script, ties falling through to the
+    /// key's later characters. This deliberately avoids a locale
+    /// collator. The previous implementation compared through the
+    /// `en_US_POSIX` collator, whose primary weights follow
+    /// codepoint order, and the case-insensitive option does not
+    /// change those weights: every key starting with an uppercase
+    /// letter — an untouched Latin title — sorted before every
+    /// key starting with a lowercase one, and transliteration
+    /// output is lowercase, so Latin-script titles formed one
+    /// block and the transliterated titles another, each ordered
+    /// internally but never interleaved. (Reproduced against
+    /// ICU: its `en_US_POSIX` collator orders the sample titles
+    /// exactly as the device did.)
     static func compareKeys(_ a: String, _ b: String) -> ComparisonResult {
-        a.compare(b, options: [.caseInsensitive, .diacriticInsensitive],
-                  locale: Locale(identifier: "en_US_POSIX"))
+        let foldedA = a.folding(options: .diacriticInsensitive, locale: nil).lowercased()
+        let foldedB = b.folding(options: .diacriticInsensitive, locale: nil).lowercased()
+        if foldedA == foldedB { return .orderedSame }
+        return foldedA < foldedB ? .orderedAscending : .orderedDescending
     }
 
     static func compare(_ a: String, _ b: String) -> ComparisonResult {

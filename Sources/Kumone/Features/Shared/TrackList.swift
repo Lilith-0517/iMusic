@@ -637,6 +637,12 @@ struct TrackListView: View {
 
     // Playback state belongs to TrackRow; the list only starts playback.
     private let player = PlayerService.shared
+    /// Whether an ancestor has asked the rows to report their
+    /// frames in the scroll view's viewport space — the track-list
+    /// scaffold turns this on while its A–Z index strip is showing,
+    /// so it can track the section at the top of the window. Off
+    /// everywhere else, so lists without the strip pay nothing.
+    @Environment(\.trackRowViewportReporting) private var reportsRowViewportFrames
     @EnvironmentObject private var account: AccountStore
     @Environment(\.displayScale) private var displayScale
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -1065,6 +1071,18 @@ struct TrackListView: View {
                         value: [track.id: geometry.frame(in: .named(Self.selectionCoordinateSpace))]
                     )
                 }
+            } else if isStackLayout, reportsRowViewportFrames {
+                // While the scaffold's A–Z index is showing, report
+                // each row's frame in the scroll view's viewport
+                // space, so the scaffold can follow which section
+                // sits at the top of the window as the list scrolls
+                // by any means.
+                GeometryReader { geometry in
+                    Color.clear.preference(
+                        key: TrackRowViewportFramePreferenceKey.self,
+                        value: [track.id: geometry.frame(in: .named(TrackRowViewportSpace.name))]
+                    )
+                }
             }
         }
     }
@@ -1094,6 +1112,43 @@ private struct TrackRowFramePreferenceKey: PreferenceKey {
     static var defaultValue: [Int: CGRect] = [:]
     static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
         value.merge(nextValue()) { _, new in new }
+    }
+}
+
+/// Row frames in the enclosing scroll view's viewport coordinate
+/// space, merged up from every row while an ancestor has turned
+/// reporting on through the `trackRowViewportReporting`
+/// environment value. The track-list scaffold consumes them to
+/// track which A–Z section is at the top of the window. Unlike
+/// the selection frames above — content space, for hit-testing a
+/// finger — these are viewport-relative: a row's frame slides up
+/// and off the top edge as the list scrolls under it.
+struct TrackRowViewportFramePreferenceKey: PreferenceKey {
+    static var defaultValue: [Int: CGRect] = [:]
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+/// The name of the viewport coordinate space the track-list
+/// scaffold establishes on its scroll view; rows reporting
+/// viewport frames read their frames in it.
+enum TrackRowViewportSpace {
+    static let name = "kumone.trackRowViewport"
+}
+
+private struct TrackRowViewportReportingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Turned on by the track-list scaffold around a list whose
+    /// A–Z index strip is showing; the list's rows then report
+    /// their viewport frames (see
+    /// `TrackRowViewportFramePreferenceKey`).
+    var trackRowViewportReporting: Bool {
+        get { self[TrackRowViewportReportingKey.self] }
+        set { self[TrackRowViewportReportingKey.self] = newValue }
     }
 }
 
