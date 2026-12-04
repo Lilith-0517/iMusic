@@ -359,8 +359,10 @@ enum ResolutionRace {
 
 /// The kuwo.cn cookie + `secret` pair the web playUrl flow needs,
 /// fetched once and reused for a few minutes: every track resolution
-/// would otherwise cost an extra page load.
-private actor KuwoWebSession {
+/// would otherwise cost an extra page load. Shared with the KuWo
+/// lyric fetch (PlatformLyricService), which signs its openapi
+/// request with the same pair.
+actor KuwoWebSession {
     static let shared = KuwoWebSession()
     static let desktopUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
         + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"

@@ -8,8 +8,11 @@ import Foundation
 /// - KuGou: the two-step lyrics.kugou.com search → download flow; the
 ///   download is base64, either plain LRC or KRC (XOR + zlib, converted
 ///   to LRC here, including the `[language:]` translation block).
-/// - KuWo: the newh5 `songinfoandlrc` JSON carries timed lines; repeated
-///   timestamps are original/translation pairs (lx-music's sortLrcArr).
+/// - KuWo: the kuwo.cn openapi `lyric/getlyric` JSON (signed with the
+///   same cookie + `secret` pair as the web playback flow) carries
+///   timed lines; the newh5 `songinfoandlrc` JSON is the fallback.
+///   Repeated timestamps are original/translation pairs (lx-music's
+///   sortLrcArr).
 /// - Migu: search results carry a plain-LRC `lrcUrl` (kept in
 ///   `Track.platformExtraID`); tracks saved before that fall back to the
 ///   MIGUM2.0 resourceinfo lookup by copyright id.
@@ -239,11 +242,52 @@ enum PlatformLyricService {
 
     private static func kuwoLyric(_ track: Track) async throws -> LyricResponse? {
         guard let rid = track.platformID else { return nil }
-        let url = "http://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=\(rid)"
-        let object = try await json(for: URLRequest(url: URL(string: url)!))
-        guard let data = object["data"] as? [String: Any],
+        if let response = await kuwoOpenAPILyric(rid: rid) { return response }
+        return try await kuwoNewH5Lyric(rid: rid)
+    }
+
+    /// Primary: the kuwo.cn web player's own lyric endpoint, signed
+    /// with the same cookie + `secret` pair as its playback flow
+    /// (KuwoWebSession). Verified live against eight studio tracks
+    /// across eras: every one returned its full timed lrclist, and
+    /// repeat runs were deterministic.
+    private static func kuwoOpenAPILyric(rid: String) async -> LyricResponse? {
+        guard let credentials = await KuwoWebSession.shared.credentials(rid: rid) else { return nil }
+        let url = "https://www.kuwo.cn/openapi/v1/www/lyric/getlyric?musicId=\(rid)"
+        var request = URLRequest(url: URL(string: url)!)
+        request.setValue(KuwoWebSession.desktopUserAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(credentials.cookie, forHTTPHeaderField: "Cookie")
+        request.setValue(credentials.secret, forHTTPHeaderField: "secret")
+        request.setValue("https://www.kuwo.cn/play_detail/\(rid)", forHTTPHeaderField: "Referer")
+        guard let object = try? await json(for: request),
+              let data = object["data"] as? [String: Any],
               let list = data["lrclist"] as? [[String: Any]], !list.isEmpty
         else { return nil }
+        return kuwoResponse(fromLRCList: list)
+    }
+
+    /// Fallback: the newh5 endpoint this service used to rely on
+    /// alone. Its edge pool answers 音乐查询失败 at random for valid
+    /// rids — measured live, the same rid flips between that failure
+    /// and a full lrclist across identical requests — so as the only
+    /// stage it left practically every KuWo track without lyrics on
+    /// device. Two attempts bound the cost while rescuing most of
+    /// the flips; it stays only behind the openapi stage.
+    private static func kuwoNewH5Lyric(rid: String) async throws -> LyricResponse? {
+        for _ in 0 ..< 2 {
+            let url = "http://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=\(rid)"
+            guard let object = try? await json(for: URLRequest(url: URL(string: url)!)),
+                  let data = object["data"] as? [String: Any],
+                  let list = data["lrclist"] as? [[String: Any]], !list.isEmpty
+            else { continue }
+            if let response = kuwoResponse(fromLRCList: list) { return response }
+        }
+        return nil
+    }
+
+    /// Both KuWo lyric endpoints answer with the same timed-line
+    /// list; the conversion lives here so the stages share it.
+    private static func kuwoResponse(fromLRCList list: [[String: Any]]) -> LyricResponse? {
         let items: [(time: Double, text: String)] = list.compactMap { item in
             guard let text = item["lineLyric"] as? String else { return nil }
             let time = (item["time"] as? String).flatMap { Double($0) }
