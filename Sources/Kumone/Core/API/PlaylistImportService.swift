@@ -396,32 +396,10 @@ let searchIndex: Int
 
 init?(track: Track, source: PlaylistImportSourceTrack,
 platformIndex: Int, searchIndex: Int) {
-// The song itself must match: same base title.
-guard PlaylistTextNormalizer.baseTitleKey(track.name)
-== PlaylistTextNormalizer.baseTitleKey(source.title) else { return nil}
-// A version the source doesn't claim to be is not the
-// original recording — exclude, don't just penalize.
-let sourceTags = PlaylistTextNormalizer.versionTags(of: source.title)
-let candidateTags = PlaylistTextNormalizer.versionTags(
-of: track.name + " " + track.album.name)
-guard candidateTags.isSubset(of: sourceTags) else { return nil}
 self.track = track
-self.tagsMatch = candidateTags == sourceTags
-self.titleExact = PlaylistTextNormalizer.key(track.name)
-== PlaylistTextNormalizer.key(source.title)
-if source.artists.isEmpty {
-self.artistScore = 1
-} else {
-let sourceKeys = source.artists.map(PlaylistTextNormalizer.key)
-let candidateKeys = track.artists.map { PlaylistTextNormalizer.key($0.name)}
-if let first = candidateKeys.first, first == sourceKeys.first {
-self.artistScore = 2
-} else if candidateKeys.contains(where: { sourceKeys.contains($0)}) {
-self.artistScore = 1
-} else {
+self.tagsMatch = false
+self.titleExact = false
 self.artistScore = 0
-}
-}
 self.platformIndex = platformIndex
 self.searchIndex = searchIndex
 }
