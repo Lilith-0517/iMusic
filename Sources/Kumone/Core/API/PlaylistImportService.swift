@@ -435,7 +435,11 @@ case "lossless": return 5
 case "exhigh": return 4
 case "higher": return 3
 case "standard": return 2
-default: return br >= 900_000? 5: br >= 320_000? 4: br >= 192_000? 3: 2
+default:
+if br >= 900_000 { return 5 }
+if br >= 320_000 { return 4 }
+if br >= 192_000 { return 3 }
+return 2
 }
 }
 
