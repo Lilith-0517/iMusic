@@ -240,8 +240,8 @@ public struct IOSMainWindow: View {
         }
     }
 
-    /// The bottom mini-player accessory: its content shows while
-    /// something is playing and empties while a page claims the
+    /// The bottom mini-player accessory: it is enabled while
+    /// something is playing and disabled while a page claims the
     /// bottom of the screen (multi-select — see ChromeVisibility),
     /// whatever host that page has (tab push, modal sheet, any other
     /// presentation). The modifier applying it never comes and goes;
@@ -256,8 +256,9 @@ public struct IOSMainWindow: View {
             // matchedTransitionSource and makes the now-playing zoom anchor at
             // the screen centre (#57). The same single identity has
             // to hold for the ChromeVisibility toggle too, so the
-            // flag only empties the accessory's content (an empty
-            // accessory collapses the platter, #35).
+            // flag only flips the accessory's enabled state — since
+            // iOS 26.1 an emptied accessory still draws its pill, so
+            // content-emptying alone leaves a blank bar behind (#35).
             .modifier(MiniPlayerAccessoryModifier(
                 isActive: player.hasCurrentTrack && !chromeVisibility.isBottomChromeHidden,
                 transitionNamespace: nowPlayingTransition,
@@ -431,21 +432,39 @@ private struct MiniPlayerAccessoryModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         // The accessory modifier is applied unconditionally; only its
-        // content answers to `isActive` (empty content collapses the
-        // platter). Branching on `isActive` at this level instead —
-        // accessory modifier present or absent — changes the whole
-        // tab interface's structural identity, which tears down and
-        // rebuilds every tab's navigation stack and wipes the state
-        // of any page on it: entering multi-select flipped the
-        // ChromeVisibility term of `isActive`, the pushed collection
-        // page was recreated with its selection state reset, and
-        // select mode never rendered.
-        content.tabViewBottomAccessory {
-            if isActive {
+        // enabled state answers to `isActive`. Branching on `isActive`
+        // at this level instead — accessory modifier present or
+        // absent — changes the whole tab interface's structural
+        // identity, which tears down and rebuilds every tab's
+        // navigation stack and wipes the state of any page on it:
+        // entering multi-select flipped the ChromeVisibility term of
+        // `isActive`, the pushed collection page was recreated with
+        // its selection state reset, and select mode never rendered.
+        //
+        // The enabled state has to be the switch, not the content:
+        // since iOS 26.1 the plain modifier draws its glass pill
+        // even around an empty accessory view, so emptying the
+        // content left a blank white bar on screen — in multi-select
+        // and whenever nothing was playing. The `isEnabled` variant
+        // (iOS 26.1+) removes the accessory, pill and all, while
+        // disabled. The branch below is picked once by the OS
+        // version and never toggles at runtime, so the tree's
+        // identity is as stable as the flag it replaces. On iOS
+        // 26.0, which lacks the variant, the content still just
+        // empties and the pill stays — a limitation of 26.0 itself.
+        if #available(iOS 26.1, *) {
+            content.tabViewBottomAccessory(isEnabled: isActive) {
                 IOSMiniPlayerAccessory(transitionNamespace: transitionNamespace)
                     // Pin the scheme so the search-active tab environment
                     // doesn't flip the bar's text to white (#31).
                     .environment(\.colorScheme, colorScheme)
+            }
+        } else {
+            content.tabViewBottomAccessory {
+                if isActive {
+                    IOSMiniPlayerAccessory(transitionNamespace: transitionNamespace)
+                        .environment(\.colorScheme, colorScheme)
+                }
             }
         }
     }

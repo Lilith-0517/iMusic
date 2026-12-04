@@ -3,17 +3,20 @@ import SwiftUI
 /// The compact progress row for a background playlist import. It
 /// lives **inside the target collection page's header block**,
 /// under the cover / title / play-buttons row, at the header's own
-/// width and type scale (the meta line's 12.5 pt) — no floating
-/// card. Each of the two collection pages renders it for its own
-/// collection, and it renders nothing while the manager's active
-/// (or finished-but-undismissed) job targets any other collection.
-/// While the import runs it is one small line — 正在导入， the
-/// processed / total count, the current song in secondary text, a
-/// small ✕ to cancel — over a hairline progress bar; when the
-/// import finishes the same spot becomes the result summary,
-/// which stays until dismissed, with the failed songs one tap
-/// away in `PlaylistImportResultView`. Closing the finished row
-/// clears the manager back to idle.
+/// width and type scale (the meta line's 12.5 pt), on a Liquid
+/// Glass card styled after the pages' pinned search capsule —
+/// same glass, same whisper shadow; the shape is a rounded rect
+/// rather than a capsule because the card holds two lines where
+/// the search field holds one. Each of the two collection pages
+/// renders it for its own collection, and it renders nothing
+/// while the manager's active (or finished-but-undismissed) job
+/// targets any other collection. While the import runs it is one
+/// small line — 正在导入， the processed / total count, the current
+/// song in secondary text, a small ✕ to cancel — over a hairline
+/// progress bar; when the import finishes the same spot becomes
+/// the result summary, which stays until dismissed, with the
+/// failed songs one tap away in `PlaylistImportResultView`.
+/// Closing the finished row clears the manager back to idle.
 struct PlaylistImportHeaderProgress: View {
     /// The collection whose page is hosting this row.
     let target: LocalCollectionTarget
@@ -48,7 +51,21 @@ struct PlaylistImportHeaderProgress: View {
         CGFloat(manager.doneCount) / CGFloat(max(manager.totalCount, 1))
     }
 
+    /// The row on its Liquid Glass card: the pinned search
+    /// capsule's treatment — the app's glass with a whisper of a
+    /// shadow — stretched to the header's full width.
+    private func glassCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .compatGlass(in: RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous))
+            // The search capsule's whisper shadow, verbatim.
+            .shadow(color: .black.opacity(0.08), radius: 6, y: 1)
+    }
+
     private var runningRow: some View {
+        glassCard {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Text("正在导入")
@@ -87,9 +104,11 @@ struct PlaylistImportHeaderProgress: View {
             }
             .frame(height: 3)
         }
+        }
     }
 
     private var finishedRow: some View {
+        glassCard {
         HStack(spacing: 6) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 13))
@@ -118,6 +137,7 @@ struct PlaylistImportHeaderProgress: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("关闭")
+        }
         }
     }
 }

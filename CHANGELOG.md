@@ -7,6 +7,30 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.8 - 2026-12-04
+
+### Fixed
+
+- **iOS**: The A–Z index strip no longer jumps when scrolling starts. Its region was centered against the scroll view's live frame, which grows as the iOS 26 tab bar minimizes and the mini-player accessory's safe area shifts, so the strip re-centered a few points lower the moment a scroll began; the strip is now laid out against the page frame captured at rest and stays fixed at any scroll offset.
+- **iOS**: Multi-select no longer leaves an empty white player bar at the bottom. Since iOS 26.1 the tab view's bottom accessory draws its glass pill even around an empty view, so the mini player is now switched through the accessory's `isEnabled` state (iOS 26.1+), which removes the pill entirely — without ever adding or removing the modifier, so the tab interface's structure (and every page's state) is untouched.
+- **iOS**: Multi-select no longer washes the whole song list out. Rows were rendered disabled while selecting, which grayed every control inside them (artwork, album, like, download) and veiled the list; hit-testing alone now blocks row interactions, so the list keeps its normal colors while selecting.
+
+### Improved
+
+- **iOS**: The import progress in a collection page's header now sits in a Liquid Glass card styled after the in-playlist search capsule — same glass, same whisper shadow — in both its running and finished states.
+
+---
+
+### 修复
+
+- **iOS**：字母索引条不再在开始滑动时跳动。此前它的居中区域按滚动视图的实时高度计算，而 iOS 26 的标签栏会在滑动时收起、迷你播放条的安全区随之变化，区域变高、索引条随之往下挪；现在索引条按页面静止时的尺寸定位，任何滚动位置都固定不动。
+- **iOS**：多选时底部不再残留一条空白的播放条。iOS 26.1 起，标签页的底部附件即使内容为空也会画出玻璃底板；现在改用附件的 `isEnabled` 状态（iOS 26.1+）开关迷你播放条，底板会彻底消失——且修饰符本身从不增删，标签界面的结构与各页面状态都不受影响。
+- **iOS**：多选时整个歌曲列表不再发灰。此前多选时每行被设为禁用状态，行内的封面、专辑、喜欢、下载等控件全部变灰，整个列表像蒙了层纱；现在仅靠关闭行内的触摸响应来拦截交互，列表保持正常颜色。
+
+### 改进
+
+- **iOS**：歌单页顶部的导入进度改为放在一张 Liquid Glass 卡片里，样式与歌单内搜索胶囊一致——同样的玻璃与淡淡的阴影——导入中与完成两种状态都用这张卡。
+
 ## 1.9.7
 
 - 收藏到歌单弹窗改为 Liquid Glass 并恢复：歌单行、输入框、创建按钮都是玻璃面，弹窗固定浅色外观，从播放页打开也不再纯黑。（1.9.5 的编译失败源于 `presentationBackground` 需要 iOS 16.4 而本应用目标为 iOS 16.0，本版避开该 API。）

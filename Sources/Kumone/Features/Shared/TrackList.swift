@@ -846,7 +846,16 @@ struct TrackListView: View {
                         }
                     }
                     .frame(width: 22, height: 22)
-                    row.disabled(true).allowsHitTesting(false).accessibilityHidden(true)
+                    // Hit-testing off is what blocks the row's
+                    // own taps, buttons and context menu — the
+                    // wrapper's tap gesture takes the touches
+                    // instead. The row is deliberately NOT
+                    // `.disabled(true)`: the disabled appearance
+                    // grays out every control inside the row
+                    // (artwork, album, like, download), which
+                    // washed the whole list out under a pale veil
+                    // for the whole of multi-select.
+                    row.allowsHitTesting(false).accessibilityHidden(true)
                 }
                 .background {
                     if isSelected {
