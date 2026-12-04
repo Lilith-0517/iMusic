@@ -30,16 +30,18 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
     /// that want the system scroll bar keep it; the local playlist
     /// and Liked Songs pages opt in.
     var hidesScrollIndicators: Bool = false
-    /// Static insets delimiting the index strip's span on iOS,
-    /// measured from the edges of the page's frame: the strip is
-    /// centered in what remains of the frame after the top inset
-    /// (the page's header block + pinned search capsule zone) and
-    /// the bottom inset (the resting bottom chrome — mini player
-    /// + tab bar zone) are removed. Both are layout constants
-    /// supplied by the caller; nothing about the strip's
-    /// placement is measured, captured, or remembered, so
-    /// scrolling cannot move it. Only used when the index
-    /// strip renders.
+    /// Static insets delimiting the index strip's span on iOS:
+    /// the strip fills the region that starts the top inset
+    /// below the top of the page's frame (the page's header
+    /// block + pinned search capsule zone) and whose height is
+    /// what remains of the window's height after a fixed chrome
+    /// allowance (see the overlay below) and both insets are
+    /// removed; the bottom inset nominally covers the resting
+    /// bottom chrome — mini player + tab bar zone. Both are
+    /// layout constants supplied by the caller; nothing about
+    /// the strip's placement or size is measured, captured, or
+    /// remembered, so scrolling can neither move nor resize it.
+    /// Only used when the index strip renders.
     var indexTopInset: CGFloat = 0
     var indexBottomInset: CGFloat = 0
     var style: TrackRowStyle = .full
@@ -100,22 +102,33 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
             .scrollIndicators(hidesScrollIndicators ? .hidden : .automatic)
             // The index strip's overlay hangs on the scroll view —
             // a non-scrolling container — inside the reader's
-            // closure (the proxy lives there). Its placement is a
-            // pure function of the page frame and the two static
-            // insets: the strip is centered in the span between
-            // them, at the frame's trailing edge. There is no
-            // scroll offset, no measured or remembered geometry,
-            // and no state in the computation, so nothing that
-            // happens while scrolling — the tab bar minimizing,
-            // the accessory's safe area moving, the header
-            // collapsing — can shift it. The region height is
-            // also handed to the strip itself, so it can tighten
-            // its pitch to fit the span.
+            // closure (the proxy lives there). Its placement and
+            // size are a pure function of the window's height and
+            // the two static insets. The scroll view's own frame
+            // is deliberately never consulted: it grows when the
+            // tab bar minimizes on scroll, and every earlier
+            // attempt that read it — directly, frozen at first
+            // layout, or as a smallest observed value — left the
+            // strip's pitch, and so its size, different between
+            // the resting and scrolled states (same top, longer
+            // strip while scrolled). The window's height cannot
+            // change while scrolling, so the region is identical
+            // in both states. The fixed allowance is the part of
+            // the window the scroll view's frame never covers
+            // even with the tab bar minimized — the chrome zone
+            // above the frame plus the minimized chrome below
+            // it — calibrated on device (199 pt on a 874 pt
+            // window) so the region equals the taller,
+            // minimized-state span the strip takes while
+            // scrolled; that span is the one the user asked to
+            // keep, permanently. The region height is also
+            // handed to the strip itself, so it can tighten its
+            // pitch to fit the span.
             .overlay(alignment: .topTrailing) {
                 if let indexSort, let stripLetters = AlphabetIndex.strip(for: indexSort) {
                     GeometryReader { geometry in
                         let regionHeight = max(
-                            geometry.size.height - indexTopInset - indexBottomInset, 0)
+                            UIScreen.main.bounds.height - 199 - indexTopInset - indexBottomInset, 0)
                         AlphabetIndexBar(
                             letters: stripLetters,
                             presentLetters: AlphabetIndex.presentLetters(in: indexTracks, sort: indexSort),
@@ -140,7 +153,9 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
 /// The A–Z index strip along a sorted list's trailing edge (the iOS
 /// Contacts / Apple Music pattern): the full strip is rendered, letters
 /// with entries in the accent color and the rest dimmed and inert.
-/// Tapping a letter — or scrubbing along the strip — jumps the list.
+/// Tapping a letter — or scrubbing along the strip — jumps the list;
+/// while scrubbing, the letter under the finger is emphasized (bolder
+/// and scaled up) until the touch ends.
 struct AlphabetIndexBar: View {
     /// Letters in display order (A…Z or Z…A), "#" last.
     let letters: [String]
@@ -170,13 +185,24 @@ struct AlphabetIndexBar: View {
         VStack(spacing: 0) {
             ForEach(letters, id: \.self) { letter in
                 Text(letter)
-                    .font(.system(size: fontSize, weight: .semibold))
+                    .font(.system(size: fontSize,
+                                  weight: scrubbedLetter == letter ? .bold : .semibold))
                     .foregroundStyle(presentLetters.contains(letter)
                                      ? Theme.accent : Theme.accent.opacity(0.3))
                     .frame(width: 16, height: rowHeight)
                     .contentShape(Rectangle())
+                    // While scrubbing, the letter under the finger
+                    // stands out — bolder and scaled up, Apple's
+                    // index-scrubbing language — so the current
+                    // letter reads at a glance. A scale effect is
+                    // used precisely because it takes no part in
+                    // layout: the rows keep their pitch, so the
+                    // tracked letter cannot shift under the finger.
+                    .scaleEffect(scrubbedLetter == letter ? 1.55 : 1)
+                    .zIndex(scrubbedLetter == letter ? 1 : 0)
             }
         }
+        .animation(.easeOut(duration: 0.12), value: scrubbedLetter)
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { value in

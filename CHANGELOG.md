@@ -7,6 +7,26 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.19 - 2026-12-04
+
+### Fixed
+
+- **iOS**: The A–Z index strip's size no longer changes between rest and scrolling. 1.9.18 fixed its position but still fitted its letter pitch to the scroll view's live frame, which grows when the tab bar minimizes — so the strip kept the same top but stretched longer while scrolled. The strip's region is now computed from the window's height (which never changes while scrolling) less a fixed chrome allowance calibrated on device, so the region permanently equals the taller minimized-state span; the strip's top, bottom, pitch and letter size are identical at rest and at any scroll offset.
+
+### Improved
+
+- **iOS**: While scrubbing the A–Z index strip, the letter under the finger now stands out — bolder and scaled up, following Apple's index-scrubbing language — and the emphasis tracks the finger and clears when the touch ends. The strip's layout and pitch are untouched, so the tracked letter never shifts.
+
+---
+
+### 修复
+
+- **iOS**：字母索引条的大小不再随静止／滚动状态变化。1.9.18 固定了它的位置，但字距仍按滚动视图的实时框架拟合，而底栏一收缩框架就会变高——于是索引条顶端不动、整体却在滚动时被拉长。现在索引条的区域改由窗口高度（滚动时永不改变）减去一个在真机上校准过的固定栏位量得出，区域永久等于底栏收缩后的较高跨度；静止与任何滚动位置下，索引条的顶、底、字距与字号完全一致。
+
+### 改进
+
+- **iOS**：滑动字母索引条时，手指下的字母现在会突出显示——加粗并放大，沿用苹果索引滑动的视觉语言——强调随手指移动、松手即消失。索引条的布局与字距不变，被追踪的字母不会在手指下移位。
+
 ## 1.9.18 - 2026-12-04
 
 ### Fixed
