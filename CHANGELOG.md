@@ -7,6 +7,20 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.9 - 2026-12-04
+
+### Fixed
+
+- **iOS**: The A–Z index strip now appears on playlist pages too. The two collection pages each used to hand the list scaffold a closure that built the strip from their own sort state, and on the playlist page the strip never appeared even under A–Z sorts; the scaffold now builds the strip itself from the sort and tracks it is given as plain values, so both pages get the identical strip under identical conditions.
+- **Lyrics**: Apostrophes inside English contractions survive the punctuation cleanup again — wasn't, it's and don't no longer lose theirs and render as "wasn t" / "it s". The exemption covers both the straight (') and curly (’) apostrophes when they sit between two letters, and applies in the one place every platform's lyrics pass through, so all sources behave the same; every other punctuation conversion is unchanged.
+
+---
+
+### 修复
+
+- **iOS**：歌单页现在也显示字母索引条了。此前两个收藏页各自把「按自己的排序状态生成索引条」的闭包交给列表脚手架，歌单页在 A–Z 排序下也始终不显示；现在脚手架改为直接按传入的排序与歌曲（普通值）自己生成索引条，两个页面在相同条件下得到完全一致的索引条。
+- **歌词**：英文缩略词里的撇号不再被标点清理吃掉——wasn't、it's、don't 不会再变成「wasn t」「it s」。豁免覆盖直撇号（'）与弯撇号（'），条件是它夹在两个字母之间；修改点是所有平台歌词都会经过的那一处处理，各音源行为一致；其他标点的转换保持不变。
+
 ## 1.9.8 - 2026-12-04
 
 ### Fixed

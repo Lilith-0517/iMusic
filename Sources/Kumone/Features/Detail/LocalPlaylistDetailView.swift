@@ -46,7 +46,7 @@ struct LocalPlaylistDetailView: View {
         // above; the bottom is the scroll frame's own edge (on iOS 26
         // the tab view's safe area already ends it above the mini
         // player — the 130 only serves the pre-26 floating chrome).
-        TrackListScrollView(trackIDs: visibleTracks.map(\.id), pinnedAccessory: searchAccessory, indexOverlay: indexBar, hidesScrollIndicators: true, indexTopInset: 195, indexBottomInset: 130) {
+        TrackListScrollView(trackIDs: visibleTracks.map(\.id), pinnedAccessory: searchAccessory, indexSort: isSelecting ? nil : (playlist?.effectiveSort ?? .defaultOrder), indexTracks: visibleTracks, hidesScrollIndicators: true, indexTopInset: 195, indexBottomInset: 130) {
             VStack(alignment: .leading, spacing: 20) {
                 if let playlist {
                     // Apple's edit-mode pattern: entering multi-select
@@ -231,32 +231,6 @@ struct LocalPlaylistDetailView: View {
         }
         .tint(Theme.accent)
         .accessibilityLabel("排序")
-    }
-
-    // MARK: Alphabet index
-
-    /// The A–Z index bar for alphabetical sorts (title / artist /
-    /// album), rendered by the scroll scaffold along the list's
-    /// trailing edge; nil for every other sort, which hides the bar.
-    private func indexBar(proxy: ScrollViewProxy, availableHeight: CGFloat) -> AnyView? {
-        // No index strip while selecting (Apple hides it in edit mode).
-        guard !isSelecting else { return nil }
-        let sort = playlist?.effectiveSort ?? .defaultOrder
-        guard let strip = AlphabetIndex.strip(for: sort) else { return nil }
-        let tracks = visibleTracks
-        return AnyView(
-            AlphabetIndexBar(
-                letters: strip,
-                presentLetters: AlphabetIndex.presentLetters(in: tracks, sort: sort),
-                availableHeight: availableHeight
-            ) { letter in
-                guard let target = AlphabetIndex.firstTrack(in: tracks, sort: sort, letter: letter) else { return }
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    proxy.scrollTo(target.id, anchor: .top)
-                }
-            }
-            .padding(.trailing, 2)
-        )
     }
 
     // MARK: Search

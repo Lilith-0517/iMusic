@@ -309,16 +309,33 @@ enum LyricsParser {
     /// Each punctuation mark becomes a space, so the phrase break
     /// it marked survives as a gap in the text.
     private static func replacingPunctuationWithSpace(from text: String) -> String {
+        let scalars = Array(text.unicodeScalars)
         var result = ""
         result.reserveCapacity(text.count)
-        for scalar in text.unicodeScalars {
-            if lyricPunctuation.contains(scalar) {
+        for index in scalars.indices {
+            let scalar = scalars[index]
+            if lyricPunctuation.contains(scalar),
+               !isContractionApostrophe(scalar, in: scalars, at: index) {
                 result.append(" ")
             } else {
                 result.unicodeScalars.append(scalar)
             }
         }
         return result
+    }
+
+    /// An apostrophe — straight (') or curly (’) — sitting between
+    /// two letters is part of a word, not punctuation: wasn't,
+    /// it's, don't keep theirs exactly as written. Anywhere else
+    /// (quoting a word, leading, trailing) it spaces out like
+    /// every other mark.
+    private static func isContractionApostrophe(_ scalar: Unicode.Scalar,
+                                                in scalars: [Unicode.Scalar],
+                                                at index: Int) -> Bool {
+        guard scalar.value == 0x27 || scalar.value == 0x2019 else { return false }
+        guard index > 0, index + 1 < scalars.count else { return false }
+        return CharacterSet.letters.contains(scalars[index - 1])
+            && CharacterSet.letters.contains(scalars[index + 1])
     }
 
     /// Runs of spaces squeezed to a single space; a space at either
