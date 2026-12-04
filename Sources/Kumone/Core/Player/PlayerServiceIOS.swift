@@ -841,58 +841,24 @@ final class PlayerService: ObservableObject {
         // Tracks from other platforms have no NetEase URL to ask for —
         // asking with their synthetic local id only earns a NetEase error
         // (the risk-control message) that then masks the real outcome.
-        // They resolve through LX, their platform's native flow, then
-        // the audio-source providers.
+        // They resolve through their platform's native flow, the
+        // cross-platform match, then the LX script.
         if track.platform != .netease {
             if cacheEnabled, await loadFallbackCache(for: track, generation: generation, allowsUnblock: true, resumeAt: resumeAt) { return }
             guard generation == resolveGeneration else { return }
-            if track.platform == .migu {
-                // Migu is the exception to the LX-first order below: it
-                // has a fast native flow, while an LX script that cannot
-                // serve the track burns the engine's full timeout
-                // before failing — the chain appeared to hang with
-                // no error. Native first, then LX under an overall
-                // deadline, then the provider chain as usual.
-                if let native = await PlatformAudioResolver.resolveNative(track) {
-                    guard generation == resolveGeneration else { return }
-                    if await loadThirdPartySource(native, track: track, generation: generation, resumeAt: resumeAt) { return }
-                    guard generation == resolveGeneration else { return }
-                }
-                attemptedUnblockSources.insert(.lx)
-                if let lx = await ResolutionRace.run(seconds: 30, operation: {
-                    try? await LXAudioSourceProvider().resolve(track: track)
-                }) {
-                    guard generation == resolveGeneration else { return }
-                    if await loadThirdPartySource(lx, track: track, generation: generation, resumeAt: resumeAt) { return }
-                    guard generation == resolveGeneration else { return }
-                }
-                if await resolveAndLoadUnblocked(
-                    track,
-                    generation: generation,
-                    resumeAt: resumeAt,
-                    enabledSources: SettingsManager.shared.enabledAudioSourceIDs.union([.lx])
-                ) { return }
-                guard generation == resolveGeneration else { return }
-                handleUnplayable(track)
-                return
-            }
-            // LX first: for foreign tracks it is the primary playback path
-            // (the platforms' built-ins are metadata-only), so it gets its
-            // chance before everything else — and is marked attempted so
-            // the chain below does not run it a second time.
-            if let lx = try? await LXAudioSourceProvider().resolve(track: track) {
-                attemptedUnblockSources.insert(.lx)
-                guard generation == resolveGeneration else { return }
-                if await loadThirdPartySource(lx, track: track, generation: generation, resumeAt: resumeAt) { return }
-                guard generation == resolveGeneration else { return }
-            } else {
-                attemptedUnblockSources.insert(.lx)
-            }
+            // Resolution order for foreign tracks (1.10.0): the
+            // platform's own native flow first, then the cross-platform
+            // match, then the LX script as the last resort — a script's
+            // pooled backends are the slowest, least reliable stage and
+            // used to mask (or stall) everything behind them. The LX
+            // provider inside the unblock chain is marked attempted so
+            // the middle stage skips it; it runs separately, last.
             if let native = await PlatformAudioResolver.resolveNative(track) {
                 guard generation == resolveGeneration else { return }
                 if await loadThirdPartySource(native, track: track, generation: generation, resumeAt: resumeAt) { return }
                 guard generation == resolveGeneration else { return }
             }
+            attemptedUnblockSources.insert(.lx)
             if await resolveAndLoadUnblocked(
                 track,
                 generation: generation,
@@ -900,6 +866,21 @@ final class PlayerService: ObservableObject {
                 enabledSources: SettingsManager.shared.enabledAudioSourceIDs.union([.lx])
             ) { return }
             guard generation == resolveGeneration else { return }
+            // LX last. Migu's attempt keeps its overall deadline: a
+            // stuck script must not stall the failure path.
+            let lxResolved: ResolvedAudioSource?
+            if track.platform == .migu {
+                lxResolved = await ResolutionRace.run(seconds: 30, operation: {
+                    try? await LXAudioSourceProvider().resolve(track: track)
+                })
+            } else {
+                lxResolved = try? await LXAudioSourceProvider().resolve(track: track)
+            }
+            if let lxResolved {
+                guard generation == resolveGeneration else { return }
+                if await loadThirdPartySource(lxResolved, track: track, generation: generation, resumeAt: resumeAt) { return }
+                guard generation == resolveGeneration else { return }
+            }
             handleUnplayable(track)
             return
         }
@@ -1039,10 +1020,11 @@ final class PlayerService: ObservableObject {
         // obtained — never a provider's raw error text (the NetEase
         // risk-control message used to surface here).
         let reason: String? = if track.platform != .netease {
-            LXSourceStore.shared.enabledScripts.isEmpty
-                ? String(localized: "无法获取播放地址，可在「设置 → LX 自定义音源」中导入音源后重试")
-                : (LXPlaybackDiagnostics.recentFailure().map { String(localized: "无法获取播放地址：\($0)") }
-                    ?? String(localized: "无法获取播放地址"))
+            NativePlaybackDiagnostics.recentNote().map { String(localized: "无法获取播放地址：\($0)") }
+                ?? (LXSourceStore.shared.enabledScripts.isEmpty
+                    ? String(localized: "无法获取播放地址，可在「设置 → LX 自定义音源」中导入音源后重试")
+                    : (LXPlaybackDiagnostics.recentFailure().map { String(localized: "无法获取播放地址：\($0)") }
+                        ?? String(localized: "无法获取播放地址")))
         } else {
             lastResolveFailure
                 ?? track.playability(privilege: nil,

@@ -508,28 +508,13 @@ excluding: []).source
 }
 return resolved.map { foreignTier(url: $0.url)}
 }
-// Foreign tracks mirror the players' order (Migu native-first,
-// everything else LX-first), then the provider chain.
-if track.platform == .migu {
-if let native = await PlatformAudioResolver.resolveNative(track) {
-return foreignTier(url: native.url)
-}
-if let lx = await ResolutionRace.run(seconds: 30, operation: {
-try? await LXAudioSourceProvider().resolve(track: track)
-}) {
-return foreignTier(url: lx.url)
-}
-} else {
-if let lx = await ResolutionRace.run(seconds: 20, operation: {
-try? await LXAudioSourceProvider().resolve(track: track)
-}) {
-return foreignTier(url: lx.url)
-}
+// Foreign tracks mirror the players' order (1.10.0): the platform's
+// native flow first, then the cross-platform match, then the LX
+// script last.
 if let native = await ResolutionRace.run(seconds: 30, operation: {
 await PlatformAudioResolver.resolveNative(track)
 }) {
 return foreignTier(url: native.url)
-}
 }
 let resolved = await ResolutionRace.run(seconds: 20) {
 await UnblockService.resolve(
@@ -537,7 +522,16 @@ track,
 enabledSources: config.enabledSources.union([.lx]),
 excluding: [.lx]).source
 }
-return resolved.map { foreignTier(url: $0.url)}
+if let resolved {
+return foreignTier(url: resolved.url)
+}
+let lxSeconds: TimeInterval = track.platform == .migu ? 30 : 20
+if let lx = await ResolutionRace.run(seconds: lxSeconds, operation: {
+try? await LXAudioSourceProvider().resolve(track: track)
+}) {
+return foreignTier(url: lx.url)
+}
+return nil
 }
 
 /// Quality tier from what NetEase actually served: its reported

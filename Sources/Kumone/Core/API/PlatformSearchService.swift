@@ -90,7 +90,9 @@ enum PlatformSearchService {
                 ),
                 durationMS: (intValue(item["Duration"]) ?? 0) * 1_000,
                 platform: .kugou,
-                platformID: hash
+                platformID: hash,
+                platformPaid: (intValue(item["Privilege"]) ?? intValue(item["privilege"]))
+                    .map { $0 > 0 }
             )
         }
     }
@@ -137,6 +139,7 @@ enum PlatformSearchService {
                 "https://y.gtimg.cn/music/photo_new/T002R300x300M000\($0).jpg"
             }
             let mediaMid = (item["file"] as? [String: Any])?["media_mid"] as? String
+            let payPlay = (item["pay"] as? [String: Any]).flatMap { intValue($0["pay_play"]) }
             return Track(
                 id: Track.foreignID(platform: .qq, platformID: mid),
                 name: cleaned(name),
@@ -149,7 +152,8 @@ enum PlatformSearchService {
                 durationMS: (intValue(item["interval"]) ?? 0) * 1_000,
                 platform: .qq,
                 platformID: mid,
-                platformExtraID: mediaMid
+                platformExtraID: mediaMid,
+                platformPaid: payPlay.map { $0 != 0 }
             )
         }
     }

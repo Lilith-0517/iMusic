@@ -1,23 +1,32 @@
 import Foundation
 
 /// Native playback-URL resolution for tracks that came from another
-/// platform's search (Stage C). These platforms' own public flows are
-/// always attempted before the unblock chain: the built-in providers in
-/// `UnblockService` are NetEase-unlock oriented (name matching, LX
-/// scripts), which left e.g. QQ tracks with no working path at all when
-/// no LX source was configured.
+/// platform's search (Stage C): each platform's own anonymous public
+/// flow. Since 1.10.0 this is the FIRST stage of every foreign track's
+/// resolution chain (native → cross-platform match → LX script): the
+/// platforms' own interfaces answer immediately when they can serve a
+/// track at all, while an LX script's pooled backends are the slowest
+/// and least reliable stage. A track its platform marks paid is
+/// skipped (or refused) here and the chain moves on at once.
 ///
-/// - QQ Music: the classic `vkey.GetVkeyServer` (CgiGetVkey) flow used
-///   across the LX ecosystem — anonymous, keyed by songmid + media mid.
-///   VIP-only songs answer with an empty `purl` and fall through.
+/// - QQ Music: the `vkey.GetVkeyServer` (CgiGetVkey) flow — anonymous,
+///   keyed by songmid + the file's media mid. Anonymous issuance is
+///   capped at 128k (320k/flac are refused even for free tracks), so
+///   the fallback asks only for `M500` mp3, then `C400` m4a. Paid
+///   tracks are refused with result 104003 at every quality. Filenames
+///   must be built from the media mid: a songmid-built filename earns
+///   a vkey for a file that does not exist and 404s on every CDN host.
 /// - KuWo: the kuwo.cn web player's `playUrl` flow (cookie + `secret`
 ///   header), keyed by the track's own rid; the long-standing
 ///   `antiserver/convert_url` endpoint is the fallback. KuWo refuses
 ///   paid-catalog tracks on both anonymous paths (a placeholder clip
 ///   from convert_url, an explicit paid-content refusal from playUrl),
-///   so those tracks fall through to the LX/provider chain.
-/// - KuGou: the tracker-CDN request with the track's own file hash (see
-///   `KugouAudioSourceProvider.resolveDirect`).
+///   so those tracks fall through to the next stages.
+/// - KuGou: the `getSongInfo.php?cmd=playInfo` flow keyed by the
+///   track's own file hash (see `KugouAudioSourceProvider`): free
+///   tracks get a real 128k stream URL, paid tracks an explicit
+///   refusal. (The tracker-CDN flow it replaced answers errcode 20028
+///   to anonymous requests and is dead.)
 /// - Migu: the MIGUM3.0 PC listen flow (`strategy/pc/listen`), keyed by
 ///   the copyright id + content id the search parser stores. (The
 ///   trackmedia templates the REA findings inferred for Migu turned
@@ -26,48 +35,93 @@ enum PlatformAudioResolver {
     static func resolveNative(_ track: Track) async -> ResolvedAudioSource? {
         switch track.platform {
         case .qq: return await resolveQQ(track)
-        case .kuwo: return await resolveKuwo(track)
+        case .kuwo:
+            let resolved = await resolveKuwo(track)
+            if resolved != nil {
+                NativePlaybackDiagnostics.record("酷我原生解析成功")
+            }
+            return resolved
         case .kugou: return await resolveKugou(track)
-        case .migu: return await resolveMigu(track)
+        case .migu:
+            let resolved = await resolveMigu(track)
+            if resolved != nil {
+                NativePlaybackDiagnostics.record("咪咕原生解析成功")
+            }
+            return resolved
         case .netease: return nil
         }
     }
 
     // MARK: - QQ Music (vkey)
 
-    /// QQ filename prefixes per LX quality tier.
-    private static func qqFilename(mediaMid: String, quality: String) -> String {
-        switch quality {
-        case "320k": return "M800\(mediaMid).mp3"
-        case "flac", "flac24bit": return "F000\(mediaMid).flac"
-        default: return "M500\(mediaMid).mp3"
-        }
+    private enum QQVkeyOutcome {
+        case resolved(URL)
+        case paid
+        case failed
     }
 
     private static func resolveQQ(_ track: Track) async -> ResolvedAudioSource? {
         guard let songmid = track.platformID, !songmid.isEmpty else { return nil }
-        let mediaMid = track.platformExtraID ?? songmid
-        let requested = await MainActor.run {
-            LXAudioSourceProvider.quality(for: SettingsManager.shared.audioQuality)
+        // A track QQ already marks paid in its search metadata never
+        // gets an anonymous vkey; don't spend the round trip.
+        if track.platformPaid == true {
+            NativePlaybackDiagnostics.record("QQ 原生解析失败：该歌曲需付费")
+            return nil
         }
-        // Same downgrade ladder as the LX provider: a tier the account
-        // cannot serve answers with an empty purl, so walk down.
-        let startIndex = LXAudioSourceProvider.qualityLadder.firstIndex(of: requested) ?? 1
+        var mediaMid = track.platformExtraID.flatMap { $0.isEmpty ? nil : $0 }
+        if mediaMid == nil {
+            // Tracks saved before the search parser stored the media
+            // mid (or built by an import match that lacked it) fetch
+            // the single-song info, which carries both the media mid
+            // and the pay flags.
+            let info = await qqSongInfo(songmid: songmid)
+            if info?.payPlay == true {
+                NativePlaybackDiagnostics.record("QQ 原生解析失败：该歌曲需付费")
+                return nil
+            }
+            mediaMid = info?.mediaMid
+        }
+        guard let mediaMid else { return nil }
         let guid = String(Int.random(in: 1_000_000_000...9_999_999_999))
-        for index in stride(from: startIndex, through: 0, by: -1) {
+        // Anonymous issuance caps at 128k: M500 mp3 first, C400 m4a as
+        // the alternate container. Higher tiers are refused even for
+        // free tracks, so the old quality ladder only wasted requests.
+        for filename in ["M500\(mediaMid).mp3", "C400\(mediaMid).aac"] {
             guard !Task.isCancelled else { return nil }
-            let filename = qqFilename(
-                mediaMid: mediaMid,
-                quality: LXAudioSourceProvider.qualityLadder[index]
-            )
-            if let url = await qqPlayURL(songmid: songmid, filename: filename, guid: guid) {
+            switch await qqVkey(songmid: songmid, filename: filename, guid: guid) {
+            case .resolved(let url):
+                NativePlaybackDiagnostics.record("QQ 原生解析成功（128k）")
                 return ResolvedAudioSource(id: .qq, displayName: AudioSourceID.qq.displayName, url: url)
+            case .paid:
+                NativePlaybackDiagnostics.record("QQ 原生解析失败：该歌曲需付费")
+                return nil
+            case .failed:
+                continue
             }
         }
         return nil
     }
 
-    private static func qqPlayURL(songmid: String, filename: String, guid: String) async -> URL? {
+    /// The single-song info the comment service also uses: its payload
+    /// carries the file's media mid and the track's pay flags.
+    private static func qqSongInfo(songmid: String) async -> (mediaMid: String, payPlay: Bool)? {
+        let urlString = "https://c.y.qq.com/v8/fcg-bin/fcg_play_single_song.fcg"
+            + "?songmid=\(songmid)&format=json&g_tk=5381&loginUin=0&hostUin=0"
+            + "&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq&needNewCode=0"
+        var request = URLRequest(url: URL(string: urlString)!)
+        request.timeoutInterval = 10
+        request.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer")
+        guard let (data, _) = try? await URLSession.shared.data(for: request),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let song = (object["data"] as? [[String: Any]])?.first
+        else { return nil }
+        let mediaMid = (song["file"] as? [String: Any])?["media_mid"] as? String
+        guard let mediaMid, !mediaMid.isEmpty else { return nil }
+        let payPlay = ((song["pay"] as? [String: Any])?["pay_play"] as? Int) ?? 0
+        return (mediaMid, payPlay != 0)
+    }
+
+    private static func qqVkey(songmid: String, filename: String, guid: String) async -> QQVkeyOutcome {
         let body: [String: Any] = [
             "comm": [
                 "ct": 24, "cv": 0, "format": "json",
@@ -94,17 +148,23 @@ enum PlatformAudioResolver {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("QQMusic 14090508(android 12)", forHTTPHeaderField: "User-Agent")
         request.setValue("https://y.qq.com", forHTTPHeaderField: "Referer")
-        guard let httpBody = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        guard let httpBody = try? JSONSerialization.data(withJSONObject: body) else { return .failed }
         request.httpBody = httpBody
         guard let (data, _) = try? await URLSession.shared.data(for: request),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let req = object["req_0"] as? [String: Any],
               let dataObject = req["data"] as? [String: Any],
-              let info = (dataObject["midurlinfo"] as? [[String: Any]])?.first,
-              let purl = info["purl"] as? String, !purl.isEmpty
-        else { return nil }
+              let info = (dataObject["midurlinfo"] as? [[String: Any]])?.first
+        else { return .failed }
+        // 104003 is QQ's refusal for a track anonymous issuance may not
+        // serve — in practice, a paid track. Any other non-zero result
+        // (or an empty purl) is an ordinary failure.
+        if let result = info["result"] as? Int, result == 104003 { return .paid }
         let sip = (dataObject["sip"] as? [String])?.first ?? "https://dl.stream.qqmusic.qq.com/"
-        return URL(string: (sip + purl).replacingOccurrences(of: "http://", with: "https://"))
+        guard let purl = info["purl"] as? String, !purl.isEmpty,
+              let url = URL(string: (sip + purl).replacingOccurrences(of: "http://", with: "https://"))
+        else { return .failed }
+        return .resolved(url)
     }
 
     // MARK: - KuWo (web playUrl, then antiserver)
@@ -229,8 +289,48 @@ enum PlatformAudioResolver {
 
     private static func resolveKugou(_ track: Track) async -> ResolvedAudioSource? {
         guard let hash = track.platformID, !hash.isEmpty else { return nil }
-        return try? await KugouAudioSourceProvider()
-            .resolveDirect(hash: hash, albumID: String(track.album.id))
+        if track.platformPaid == true {
+            NativePlaybackDiagnostics.record("酷狗原生解析失败：该歌曲需付费")
+            return nil
+        }
+        guard let outcome = try? await KugouAudioSourceProvider().resolveDirectOutcome(hash: hash)
+        else { return nil }
+        switch outcome {
+        case .resolved(let source):
+            NativePlaybackDiagnostics.record("酷狗原生解析成功（128k）")
+            return source
+        case .paid:
+            NativePlaybackDiagnostics.record("酷狗原生解析失败：该歌曲需付费")
+            return nil
+        case .unavailable:
+            return nil
+        }
+    }
+}
+
+/// The native stage's most recent notable outcome, kept briefly in the
+/// same spirit as `LXPlaybackDiagnostics`: when a foreign track fails
+/// everywhere, the players' message can name what the (first) native
+/// stage established — most importantly that the track is paid on its
+/// own platform, which no later stage can change. Only definitive
+/// outcomes are recorded (a success, or a paid refusal/skip); ordinary
+/// network failures stay silent so they never mask a later stage's
+/// more specific reason.
+enum NativePlaybackDiagnostics {
+    private static let lock = NSLock()
+    private static var stored: (note: String, at: Date)?
+
+    static func record(_ note: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        stored = (note, Date())
+    }
+
+    static func recentNote() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let stored, Date().timeIntervalSince(stored.at) < 120 else { return nil }
+        return stored.note
     }
 }
 

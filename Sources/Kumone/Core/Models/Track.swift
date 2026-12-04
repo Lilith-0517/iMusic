@@ -83,6 +83,12 @@ struct Track: Codable, Hashable, Identifiable {
     /// Secondary platform id some LX sources need alongside the main one
     /// (QQ Music's `strMediaMid`). Nil elsewhere.
     let platformExtraID: String?
+    /// Whether the origin platform marks this track as paid playback
+    /// (QQ search's `pay.pay_play == 1`, KuGou's `privilege > 0`). Nil
+    /// when the metadata carried no pay information. Native resolvers
+    /// skip a known-paid track without a network round trip; an unknown
+    /// flag still ends at the platform's own refusal.
+    let platformPaid: Bool?
 
     var artistNames: String { artists.map(\.name).joined(separator: " / ") }
     var duration: TimeInterval { TimeInterval(durationMS) / 1000 }
@@ -95,7 +101,7 @@ struct Track: Codable, Hashable, Identifiable {
         case dt, duration
         case alia, alias
         case tns, fee, mv, no, cd, noCopyrightRcmd, pc, privilege
-        case platform, platformID, platformExtraID
+        case platform, platformID, platformExtraID, platformPaid
     }
 
     init(from decoder: Decoder) throws {
@@ -123,6 +129,7 @@ struct Track: Codable, Hashable, Identifiable {
         platform = (try? c.decode(TrackPlatform.self, forKey: .platform)) ?? .netease
         platformID = try? c.decode(String.self, forKey: .platformID)
         platformExtraID = try? c.decode(String.self, forKey: .platformExtraID)
+        platformPaid = try? c.decode(Bool.self, forKey: .platformPaid)
     }
 
     init(
@@ -142,7 +149,8 @@ struct Track: Codable, Hashable, Identifiable {
         embeddedPrivilege: TrackPrivilege? = nil,
         platform: TrackPlatform = .netease,
         platformID: String? = nil,
-        platformExtraID: String? = nil
+        platformExtraID: String? = nil,
+        platformPaid: Bool? = nil
     ) {
         self.id = id
         self.name = name
@@ -161,6 +169,7 @@ struct Track: Codable, Hashable, Identifiable {
         self.platform = platform
         self.platformID = platformID
         self.platformExtraID = platformExtraID
+        self.platformPaid = platformPaid
     }
 
     /// Stable app-local id for a non-NetEase track: an FNV-1a hash of the
@@ -195,6 +204,7 @@ struct Track: Codable, Hashable, Identifiable {
         if platform != .netease { try c.encode(platform, forKey: .platform) }
         try c.encodeIfPresent(platformID, forKey: .platformID)
         try c.encodeIfPresent(platformExtraID, forKey: .platformExtraID)
+        try c.encodeIfPresent(platformPaid, forKey: .platformPaid)
     }
 }
 

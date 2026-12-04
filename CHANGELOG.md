@@ -7,6 +7,22 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.10.0 - 2026-12-04
+
+### Added
+
+- **All platforms**: Foreign tracks now resolve in a new order everywhere (playback, downloads, playlist-import matching): the platform's own native anonymous flow first, then the cross-platform match, then the LX script as the last resort. A track its platform marks paid skips the native stage automatically — from the pay flag in its search metadata when known, otherwise from the platform's own refusal.
+- **QQ Music**: The native stage is now a purpose-built anonymous resolver. It requests only 128k from QQ's vkey service (`CgiGetVkey`, M500 mp3 with C400 m4a as the alternate — anonymous issuance refuses higher tiers even for free tracks), builds filenames from the file's media mid, and fetches the single-song info to obtain the media mid for tracks saved before search stored it. QQ's 104003 refusal is read as "paid track" and reported in plain language. Free QQ songs now keep playing even when every pooled LX backend is down.
+- **KuGou**: A native playback resolver now exists, using the anonymous `getSongInfo.php?cmd=playInfo` flow keyed by the track's file hash: free tracks return a real 128k stream, paid tracks an explicit refusal. It replaces the tracker-CDN flow, which answers every anonymous request with errcode 20028 and had silently stopped working.
+
+---
+
+### 新增
+
+- **全平台**：外平台歌曲的解析顺序全面调整（播放、下载、歌单导入匹配一致）：平台原生免登录接口优先，其次跨平台匹配，LX 脚本改为最后一环。歌曲在自家平台属付费时自动跳过原生阶段——搜索元数据带付费标记的直接跳过，否则以平台自身的拒绝为准。
+- **QQ 音乐**：原生阶段改为专门的匿名解析：只向 QQ 的 vkey 服务请求 128k（`CgiGetVkey`，M500 mp3、C400 m4a 备用——匿名发放在更高音质上对免费歌曲也一律拒绝），文件名用文件真实的 media mid 构建；早期保存、没有 media mid 的歌曲会先拉取单曲信息补齐。QQ 返回的 104003 拒绝按「该歌曲需付费」以明文提示。LX 后端全部失效时，免费 QQ 歌曲照常播放。
+- **酷狗**：新增原生播放解析，走以文件 hash 为键的匿名 `getSongInfo.php?cmd=playInfo` 流程：免费歌曲返回真实 128k 音频流，付费歌曲得到明确拒绝。它取代了原先的 tracker-CDN 流程——后者对一切匿名请求都回 errcode 20028，早已失效。
+
 ## 1.9.19 - 2026-12-04
 
 ### Fixed

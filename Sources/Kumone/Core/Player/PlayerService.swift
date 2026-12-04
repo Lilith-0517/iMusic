@@ -1068,31 +1068,16 @@ final class PlayerService: ObservableObject {
         lastResolveFailure = nil
         guard !Task.isCancelled else { return nil }
         // Tracks from other platforms have no NetEase URL to ask for: they
-        // resolve through LX, their platform's native flow, then the
-        // audio-source providers.
+        // resolve through their platform's native flow, the
+        // cross-platform match, then the LX script.
         if track.platform != .netease {
-            // LX first (the primary playback path for foreign tracks),
-            // then the platform's native flow, then the provider chain.
-            // Migu is the exception, mirroring the iOS chain: its native
-            // flow is fast, and its LX attempt runs under an overall
-            // deadline so a stuck script cannot stall resolution.
+            // Native first, then the cross-platform match, then the LX
+            // script last (1.10.0) — the same order as the iOS chain.
+            // Migu's LX attempt keeps its overall deadline so a stuck
+            // script cannot stall resolution.
             var resolvedForeign: ResolvedAudioSource?
-            if track.platform == .migu {
-                if !Task.isCancelled {
-                    resolvedForeign = await PlatformAudioResolver.resolveNative(track)
-                }
-                if resolvedForeign == nil, !Task.isCancelled {
-                    resolvedForeign = await ResolutionRace.run(seconds: 30) {
-                        try? await LXAudioSourceProvider().resolve(track: track)
-                    }
-                }
-            } else {
-                if !Task.isCancelled {
-                    resolvedForeign = try? await LXAudioSourceProvider().resolve(track: track)
-                }
-                if resolvedForeign == nil, !Task.isCancelled {
-                    resolvedForeign = await PlatformAudioResolver.resolveNative(track)
-                }
+            if !Task.isCancelled {
+                resolvedForeign = await PlatformAudioResolver.resolveNative(track)
             }
             if resolvedForeign == nil, !Task.isCancelled {
                 resolvedForeign = await UnblockService.resolve(
@@ -1100,6 +1085,15 @@ final class PlayerService: ObservableObject {
                     enabledSources: SettingsManager.shared.enabledAudioSourceIDs.union([.lx]),
                     excluding: [.lx]
                 ).source
+            }
+            if resolvedForeign == nil, !Task.isCancelled {
+                if track.platform == .migu {
+                    resolvedForeign = await ResolutionRace.run(seconds: 30) {
+                        try? await LXAudioSourceProvider().resolve(track: track)
+                    }
+                } else {
+                    resolvedForeign = try? await LXAudioSourceProvider().resolve(track: track)
+                }
             }
             guard !Task.isCancelled, let unblocked = resolvedForeign else { return nil }
             let ext = unblocked.url.pathExtension.isEmpty
@@ -1191,10 +1185,11 @@ final class PlayerService: ObservableObject {
             // playback address could be obtained, never a provider's raw
             // error text.
             let reason: String? = if track.platform != .netease {
-                LXSourceStore.shared.enabledScripts.isEmpty
-                    ? String(localized: "无法获取播放地址，可在「设置 → LX 自定义音源」中导入音源后重试")
-                    : (LXPlaybackDiagnostics.recentFailure().map { String(localized: "无法获取播放地址：\($0)") }
-                        ?? String(localized: "无法获取播放地址"))
+                NativePlaybackDiagnostics.recentNote().map { String(localized: "无法获取播放地址：\($0)") }
+                    ?? (LXSourceStore.shared.enabledScripts.isEmpty
+                        ? String(localized: "无法获取播放地址，可在「设置 → LX 自定义音源」中导入音源后重试")
+                        : (LXPlaybackDiagnostics.recentFailure().map { String(localized: "无法获取播放地址：\($0)") }
+                            ?? String(localized: "无法获取播放地址")))
             } else {
                 lastResolveFailure ?? track.playability(privilege: nil,
                                                         isLoggedIn: AccountStore.shared.isLoggedIn,

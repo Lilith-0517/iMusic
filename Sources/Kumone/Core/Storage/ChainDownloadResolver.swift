@@ -6,8 +6,8 @@ import Foundation
 /// (`MusicAPI.songDownloadResource`) answers only for a logged-in account,
 /// so downloads resolve a playable URL through the same chain playback
 /// uses — for NetEase tracks the song-URL API then the unblock providers,
-/// for foreign tracks LX, the platform's native flow, then the unblock
-/// providers — and fetch the file here. The chain reports no size or
+/// for foreign tracks the platform's native flow, the cross-platform
+/// match, then the LX script — and fetch the file here. The chain reports no size or
 /// checksum up front, so the descriptor the offline store verifies against
 /// can only be built from the finished file: the resolver measures the
 /// file itself and returns it as the resource URL, and `DownloadManager`
@@ -33,16 +33,23 @@ enum ChainDownloadResolver {
                     return url
                 }
             }
-        } else if track.platform == .migu {
-            // Migu mirrors playback: its fast native flow first, LX under
-            // the same overall deadline, then the provider chain.
-            if let native = await PlatformAudioResolver.resolveNative(track) { return native.url }
-            if let lx = await ResolutionRace.run(seconds: 30, operation: {
-                try? await LXAudioSourceProvider().resolve(track: track)
-            }) { return lx.url }
         } else {
-            if let lx = try? await LXAudioSourceProvider().resolve(track: track) { return lx.url }
+            // Foreign tracks mirror playback (1.10.0): the platform's
+            // native flow first, then the cross-platform match, then
+            // the LX script last.
             if let native = await PlatformAudioResolver.resolveNative(track) { return native.url }
+            let enabled = await MainActor.run { SettingsManager.shared.enabledAudioSourceIDs.union([.lx]) }
+            let resolution = await UnblockService.resolve(track, enabledSources: enabled, excluding: [.lx])
+            if let source = resolution.source { return source.url }
+            if track.platform == .migu {
+                // Migu's LX attempt keeps playback's overall deadline.
+                if let lx = await ResolutionRace.run(seconds: 30, operation: {
+                    try? await LXAudioSourceProvider().resolve(track: track)
+                }) { return lx.url }
+            } else if let lx = try? await LXAudioSourceProvider().resolve(track: track) {
+                return lx.url
+            }
+            return nil
         }
         let enabled = await MainActor.run { SettingsManager.shared.enabledAudioSourceIDs.union([.lx]) }
         let resolution = await UnblockService.resolve(track, enabledSources: enabled, excluding: [])

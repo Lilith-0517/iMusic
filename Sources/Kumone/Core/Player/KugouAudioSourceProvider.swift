@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 struct KugouAudioSourceProvider: AudioSourceProvider {
@@ -44,26 +43,55 @@ struct KugouAudioSourceProvider: AudioSourceProvider {
         return try await resolveDirect(hash: match.hash, albumID: match.albumID)
     }
 
-    /// The tracker-CDN request for a known file hash — the native path for
-    /// KuGou-platform tracks, whose `platformID` already is the hash, so no
-    /// name search is needed.
-    func resolveDirect(hash: String, albumID: String) async throws -> ResolvedAudioSource? {
-        let key = Insecure.MD5.hash(data: Data("\(hash)kgcloudv2".utf8))
-            .map { String(format: "%02x", $0) }
-            .joined()
-        let streamURL = "https://trackercdn.kugou.com/i/v2/?key=\(key)&hash=\(hash)"
-            + "&appid=1005&pid=2&cmd=25&behavior=play&album_id=\(albumID)"
-        let streamData = try await httpClient.data(
-            from: streamURL,
-            source: id,
-            operation: "resolve-stream"
-        )
-        guard let object = try JSONSerialization.jsonObject(with: streamData) as? [String: Any],
-              let urlString = (object["url"] as? [String])?.first,
-              let url = URL(string: urlString)
-        else { throw AudioSourceProviderError.invalidResponse }
+    /// The outcome of asking KuGou's own anonymous flow for one file
+    /// hash. `.paid` is a definitive answer (the platform sells this
+    /// track and serves nothing anonymously), distinct from an
+    /// ordinary failure.
+    enum DirectOutcome {
+        case resolved(ResolvedAudioSource)
+        case paid
+        case unavailable
+    }
 
-        return ResolvedAudioSource(id: id, displayName: displayName, url: url)
+    /// The native path for KuGou-platform tracks, whose `platformID`
+    /// already is the file hash, so no name search is needed.
+    func resolveDirect(hash: String, albumID: String) async throws -> ResolvedAudioSource? {
+        // The album id belonged to the tracker-CDN request this flow
+        // replaced; the playInfo flow keys on the hash alone.
+        _ = albumID
+        if case .resolved(let source) = try await resolveDirectOutcome(hash: hash) {
+            return source
+        }
+        return nil
+    }
+
+    /// KuGou's `getSongInfo.php?cmd=playInfo` flow, verified live from
+    /// a plain anonymous request: a free track (privilege 0) answers
+    /// with the real 128k stream URL and full file size; a paid track
+    /// (privilege 10) answers with an empty `url` and the refusal
+    /// 「需要付费」. The tracker-CDN flow used before is dead — it
+    /// answers errcode 20028 (fail_process "pkg") to every anonymous
+    /// request — and the wwwapi getdata flow refuses anonymous
+    /// callers with err 30020 (device-fingerprint risk control).
+    func resolveDirectOutcome(hash: String) async throws -> DirectOutcome {
+        let infoURL = "https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=\(hash)"
+        let data = try await httpClient.data(
+            from: infoURL,
+            source: id,
+            operation: "resolve-native"
+        )
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { throw AudioSourceProviderError.invalidResponse }
+        if let urlString = object["url"] as? String, !urlString.isEmpty,
+           let url = URL(string: urlString) {
+            return .resolved(ResolvedAudioSource(id: id, displayName: displayName, url: url))
+        }
+        let privilege = (object["privilege"] as? Int) ?? 0
+        let payType = (object["pay_type"] as? Int) ?? 0
+        if privilege > 0 || payType > 0 {
+            return .paid
+        }
+        return .unavailable
     }
 
     private struct Song {
