@@ -59,6 +59,7 @@ struct SyncSettingsSection: View {
                 Text(error).font(.caption).foregroundStyle(.red)
             }
         }
+        .settingsCardRowBackground()
         .loginPassphraseAlert(mode: $passphraseMode) { mode, passphrase, confirmation in
             Task {
                 connectionError = nil

@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.9.1 - 2026-12-04
+
+### Improved
+
+- **iOS**: The Settings tab now shares the 我的 tab's visual system — a white system-background page with small gray section labels and light-gray (secondarySystemBackground) cards — replacing the grouped form's gray page with white cards. Every section （播放 / 音源 / 外观 / 存储 / 数据 / iCloud / 更新） was restyled; all toggles, pickers, links, and buttons keep their exact behavior, order, and wording.
+
+---
+
+### 改进
+
+- **iOS**：设置页改用与「我的」页相同的视觉体系——白色系统背景页面、灰色小节标签、浅灰（secondarySystemBackground）卡片，替换原分组表单的灰底白卡。播放 / 音源 / 外观 / 存储 / 数据 / iCloud / 更新等所有小节均已统一；全部开关、选择器、链接与按钮的行为、顺序和文案保持不变。
+
 ## 1.9.0 - 2026-12-04
 
 ### Added

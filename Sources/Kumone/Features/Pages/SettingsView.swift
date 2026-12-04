@@ -80,6 +80,35 @@ struct SettingsTabPage: View {
 }
 #endif
 
+extension View {
+    /// The 我的 page's card treatment: on iOS each settings section's rows
+    /// carry the same light-gray `secondarySystemBackground` fill the Library
+    /// list uses, instead of the grouped form's white cards. macOS keeps its
+    /// native grouped-form rows (this is a no-op there).
+    @ViewBuilder
+    func settingsCardRowBackground() -> some View {
+        #if os(iOS)
+        listRowBackground(Color(uiColor: .secondarySystemBackground))
+        #else
+        self
+        #endif
+    }
+
+    /// Pairs with `settingsCardRowBackground()`: on iOS, hide the grouped
+    /// form's own gray scroll background so the page behind the cards is the
+    /// white system background — the same inversion the 我的 page applies to
+    /// its list. No-op on macOS.
+    @ViewBuilder
+    func settingsPageBackground() -> some View {
+        #if os(iOS)
+        scrollContentBackground(.hidden)
+            .background(Platform.windowBackgroundColor)
+        #else
+        self
+        #endif
+    }
+}
+
 struct SettingsView: View {
     @EnvironmentObject private var settings: SettingsManager
     @EnvironmentObject private var account: AccountStore
@@ -152,6 +181,7 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            .settingsCardRowBackground()
             #if os(macOS)
 
             AutoMixSettingsSection()
@@ -174,6 +204,7 @@ struct SettingsView: View {
                 } header: {
                     Text("音源")
                 }
+                .settingsCardRowBackground()
             }
 
             Section {
@@ -188,6 +219,7 @@ struct SettingsView: View {
             } footer: {
                 Text("导入 LX 格式的音源脚本（.js），为无版权歌曲和其它平台的搜索结果解析播放地址。")
             }
+            .settingsCardRowBackground()
 
             Section("外观") {
                 Picker("主题", selection: $settings.appearance) {
@@ -280,12 +312,14 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                 #endif
             }
+            .settingsCardRowBackground()
 
             Section("存储") {
                 NavigationLink(value: SettingsPage.storage) {
                     Label("存储空间", systemImage: "internaldrive")
                 }
             }
+            .settingsCardRowBackground()
 
             #if os(iOS)
             Section("数据") {
@@ -293,6 +327,7 @@ struct SettingsView: View {
                     Label("备份与恢复", systemImage: "externaldrive")
                 }
             }
+            .settingsCardRowBackground()
             #endif
 
             #if os(macOS)
@@ -302,6 +337,7 @@ struct SettingsView: View {
                     Label("快捷键", systemImage: "keyboard")
                 }
             }
+            .settingsCardRowBackground()
             #endif
 
             SyncSettingsSection()
@@ -325,6 +361,7 @@ struct SettingsView: View {
                     }
                     #endif
                 }
+                .settingsCardRowBackground()
             }
 
             Section {
@@ -347,6 +384,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .settingsPageBackground()
         #if os(macOS)
         .navigationDestination(for: SettingsPage.self) { page in
             Group {
