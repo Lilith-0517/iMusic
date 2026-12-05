@@ -193,7 +193,7 @@ final class PlayerService: ObservableObject {
     var upcomingTracks: [Track] {
         guard !activeQueue.isEmpty, currentIndex >= 0 else { return playNextList }
         let rest = activeQueue.suffix(from: min(currentIndex + 1, activeQueue.count))
-        return playNextList + Array(rest.prefix(200))
+        return playNextList + Array(rest)
     }
 
     var hasCurrentTrack: Bool { currentTrack != nil }

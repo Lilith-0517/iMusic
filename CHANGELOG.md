@@ -12,12 +12,14 @@
 ### Fixed
 
 - **Theme color**: Changing the accent in Settings → Appearance now recolors every surface immediately. The settings form's picker value labels, the Library page's 喜欢 row, the sidebar and the other tab pages, the AirPlay button's active tint and the playing row's spectrum bars could all keep the previous accent until their page was recreated; they now follow the color picker live.
+- **Up next list**: The queue panel no longer truncates the upcoming list at 200 tracks; it now shows the whole active queue (playback was never capped — this was display-only).
 
 ---
 
 ### 修复
 
 - **主题色**：在设置 → 外观修改主题色后，所有界面立即跟随新颜色。此前设置页各 Picker 的取值标签、我的页「喜欢」行、侧边栏与其它标签页、AirPlay 按钮的激活色、播放行的频谱条都可能停留在旧颜色、要退出重进页面才刷新；现在与取色器实时同步。
+- **待播列表**：播放队列面板不再把待播列表截断在 200 首，现在显示完整的当前队列（播放本身从未受限，这只是显示层面的截断）。
 
 ## 1.10.6 - 2026-12-04
 
