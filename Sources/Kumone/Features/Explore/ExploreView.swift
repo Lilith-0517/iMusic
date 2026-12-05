@@ -76,6 +76,8 @@ final class ExploreViewModel: ObservableObject {
 struct ExploreView: View {
     @StateObject private var model = ExploreViewModel.shared
     @EnvironmentObject private var player: PlayerService
+    /// Observed so a 主题色 change re-renders the tab tree (see HomeView).
+    @ObservedObject private var themeStore = AppThemeStore.shared
 
     var body: some View {
         ScrollView {

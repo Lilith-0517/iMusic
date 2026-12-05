@@ -449,6 +449,7 @@ private struct SpectrumBars: NSViewRepresentable {
     func makeNSView(context: Context) -> SpectrumBarsView { SpectrumBarsView() }
     func updateNSView(_ view: SpectrumBarsView, context: Context) {
         view.animating = animating
+        view.refreshBarColors()
     }
     static func dismantleNSView(_ view: SpectrumBarsView, coordinator: ()) {
         view.animating = false
@@ -460,6 +461,7 @@ private struct SpectrumBars: UIViewRepresentable {
     func makeUIView(context: Context) -> SpectrumBarsView { SpectrumBarsView() }
     func updateUIView(_ view: SpectrumBarsView, context: Context) {
         view.animating = animating
+        view.refreshBarColors()
     }
     static func dismantleUIView(_ view: SpectrumBarsView, coordinator: ()) {
         view.animating = false
@@ -517,6 +519,16 @@ final class SpectrumBarsView: PlatformView {
             bars.append(bar)
         }
         apply(scaleForAll: Self.minHeight / Self.maxHeight)
+    }
+
+    /// The bar layers take their color from the accent at build time;
+    /// the representable calls this on every update so a 主题色 change
+    /// recolors the bars instead of leaving them on the old accent.
+    func refreshBarColors() {
+        let color = PlatformColor(Theme.accent).cgColor
+        for bar in bars {
+            bar.backgroundColor = color
+        }
     }
 
     #if os(macOS)

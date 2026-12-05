@@ -107,6 +107,10 @@ struct HomeView: View {
     @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var player: PlayerService
     @StateObject private var model = HomeViewModel.shared
+    /// Observed so a 主题色 change re-renders the tab tree: surfaces
+    /// below style themselves with `Theme.accent` at render time, and
+    /// a tab page's body is otherwise not invalidated by the change.
+    @ObservedObject private var themeStore = AppThemeStore.shared
 
     var body: some View {
         ScrollView {

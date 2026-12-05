@@ -159,11 +159,18 @@ struct SettingsView: View {
     private var settingsForm: some View {
         Form {
             Section("播放") {
+                // Form menu pickers cache their value label's tint in the
+                // hosting cell, so an accent change leaves the old color
+                // on the label until the page is recreated. Keying each
+                // picker's identity on the observed accent forces the row
+                // to rebuild with the new tint (toggles and buttons read
+                // the tint live and never had this problem).
                 Picker("音质", selection: $settings.audioQuality) {
                     ForEach(AudioQuality.allCases) { quality in
                         Text(quality.displayName).tag(quality)
                     }
                 }
+                .id(themeStore.accent)
                 #if os(iOS)
                 NavigationLink(value: SettingsPage.soundEffects) {
                     HStack {
@@ -227,6 +234,7 @@ struct SettingsView: View {
                         Text(appearance.displayName).tag(appearance)
                     }
                 }
+                .id(themeStore.accent)
                 ColorPicker("主题色", selection: Binding(
                     get: { themeStore.accent },
                     set: { themeStore.setAccent($0) }
@@ -247,17 +255,20 @@ struct SettingsView: View {
                     Text(NowPlayingMode.vinyl.displayName).tag(NowPlayingMode.vinyl)
                     Text(NowPlayingMode.classic.displayName).tag(NowPlayingMode.classic)
                 }
+                .id(themeStore.accent)
                 #else
                 Picker("播放页模式", selection: $settings.nowPlayingMode) {
                     ForEach(NowPlayingMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
+                .id(themeStore.accent)
                 Picker("横屏播放页样式", selection: $settings.landscapeNowPlayingStyle) {
                     ForEach(LandscapeNowPlayingStyle.allCases) { style in
                         Text(style.displayName).tag(style)
                     }
                 }
+                .id(themeStore.accent)
                 Text("iPhone 横放或 iPad 打开播放页时使用；竖屏仍按上面的「播放页模式」")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -276,6 +287,7 @@ struct SettingsView: View {
                         Text(annotation.displayName).tag(annotation)
                     }
                 }
+                .id(themeStore.accent)
                 Text("罗马音在歌词上方另起一行，汉字读音把假名标在汉字正上方；缺少官方罗马音时自动生成读音")
                     .font(.caption)
                     .foregroundStyle(.secondary)

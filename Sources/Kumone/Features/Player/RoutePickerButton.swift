@@ -61,6 +61,9 @@ private struct RoutePickerRepresentable: UIViewRepresentable {
 
     func updateUIView(_ view: AVRoutePickerView, context: Context) {
         view.tintColor = tint
+        // `makeUIView` alone would leave the routed-state tint on the
+        // accent captured when the picker was created.
+        view.activeTintColor = UIColor(Theme.accent)
         guard request != context.coordinator.request else { return }
         context.coordinator.request = request
         DispatchQueue.main.async {

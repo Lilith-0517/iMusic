@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.10.7 - 2026-12-05
+
+### Fixed
+
+- **Theme color**: Changing the accent in Settings → Appearance now recolors every surface immediately. The settings form's picker value labels, the Library page's 喜欢 row, the sidebar and the other tab pages, the AirPlay button's active tint and the playing row's spectrum bars could all keep the previous accent until their page was recreated; they now follow the color picker live.
+
+---
+
+### 修复
+
+- **主题色**：在设置 → 外观修改主题色后，所有界面立即跟随新颜色。此前设置页各 Picker 的取值标签、我的页「喜欢」行、侧边栏与其它标签页、AirPlay 按钮的激活色、播放行的频谱条都可能停留在旧颜色、要退出重进页面才刷新；现在与取色器实时同步。
+
 ## 1.10.6 - 2026-12-04
 
 ### Fixed

@@ -679,6 +679,13 @@ struct IOSMiniPlayerBar: View {
 struct IOSLibraryView: View {
     @Binding var showLogin: Bool
     @EnvironmentObject private var account: AccountStore
+    /// Observed so a 主题色 change re-renders the page: rows that style
+    /// themselves with `Theme.accent` (the 喜欢 row's heart and label)
+    /// read it at render time, and this page's body is otherwise only
+    /// invalidated by the account store — those rows kept the old
+    /// accent until the page was recreated, while rows colored by the
+    /// environment tint （已下载） updated live.
+    @ObservedObject private var themeStore = AppThemeStore.shared
     @State private var showNewPlaylist = false
     @State private var newPlaylistName = ""
 

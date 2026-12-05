@@ -124,6 +124,8 @@ final class SearchViewModel: ObservableObject {
 
 struct SearchView: View {
     @StateObject private var model: SearchViewModel
+    /// Observed so a 主题色 change re-renders the tab tree (see HomeView).
+    @ObservedObject private var themeStore = AppThemeStore.shared
     @State private var searchText: String = ""
 
     init(query: String) {

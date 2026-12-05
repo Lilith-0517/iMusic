@@ -5,6 +5,10 @@ struct SidebarView: View {
     @Binding var showLogin: Bool
 
     @EnvironmentObject private var account: AccountStore
+    /// Observed so a 主题色 change re-renders the sidebar: its rows
+    /// style themselves with `Theme.accent` at render time, and the
+    /// body is otherwise only invalidated by the account store.
+    @ObservedObject private var themeStore = AppThemeStore.shared
     @State private var showNewPlaylist = false
     @State private var newPlaylistName = ""
     @State private var avatarImage: PlatformImage?
