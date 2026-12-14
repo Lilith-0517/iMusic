@@ -30,6 +30,7 @@ struct SidebarView: View {
                 Section("我的") {
                     row(.likedSongs, title: "喜欢", icon: "heart.fill")
                     row(.downloaded, title: "已下载", icon: "arrow.down.circle.fill")
+                    row(.localUploads, title: "本地上传", icon: "square.and.arrow.down.fill")
                 }
 
                 Section {
@@ -58,6 +59,7 @@ struct SidebarView: View {
                 Section("我的") {
                     row(.likedSongs, title: "喜欢", icon: "heart.fill")
                     row(.downloaded, title: "已下载", icon: "arrow.down.circle.fill")
+                    row(.localUploads, title: "本地上传", icon: "square.and.arrow.down.fill")
                     row(.daily, title: "每日推荐", icon: "calendar")
                     row(.recents, title: "最近播放", icon: "clock.fill")
                     row(.collections, title: "我的收藏", icon: "star.fill")

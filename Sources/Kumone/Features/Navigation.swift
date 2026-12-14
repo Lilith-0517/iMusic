@@ -116,6 +116,7 @@ private struct MainColumnPlayerBar: View {
 
 enum SidebarItem: Hashable {
     case downloaded
+    case localUploads
     case home
     case explore
     case search
@@ -128,7 +129,7 @@ enum SidebarItem: Hashable {
 }
 
 enum Destination: Hashable {
-    case downloaded, downloadTasks
+    case downloaded, downloadTasks, localUploads
     case playlist(Int)
     case radarPlaylist(Int)
     case album(Int)
@@ -158,6 +159,8 @@ struct DestinationsModifier: ViewModifier {
                     DownloadedMusicView()
                 case .downloadTasks:
                     DownloadTasksView()
+                case .localUploads:
+                    LocalUploadsView()
                 case .playlist(let id):
                     PlaylistDetailView(playlistID: id)
                 case .radarPlaylist(let id):

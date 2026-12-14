@@ -126,6 +126,7 @@ struct SearchView: View {
     @StateObject private var model: SearchViewModel
     /// Observed so a 主题色 change re-renders the tab tree (see HomeView).
     @ObservedObject private var themeStore = AppThemeStore.shared
+    @ObservedObject private var localUploads = LocalUploadStore.shared
     @State private var searchText: String = ""
 
     init(query: String) {
@@ -202,6 +203,7 @@ struct SearchView: View {
                         ProgressView()
                             .frame(maxWidth: .infinity, minHeight: 300)
                     } else {
+                        localUploadResults
                         tabContent
                     }
                 } else {
@@ -213,6 +215,22 @@ struct SearchView: View {
         .background(Platform.windowBackgroundColor)
     }
 
+    /// Imported files matching the query, above the platform
+    /// results — a song the user uploaded themselves should be
+    /// findable from the same search box.
+    @ViewBuilder
+    private var localUploadResults: some View {
+        let matches = localUploads.search(searchText)
+        if !matches.isEmpty, model.platform == .netease, model.tab == .all || model.tab == .songs {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(title: "本地上传")
+                    .padding(.horizontal, Theme.Layout.contentInset)
+                TrackListView(tracks: matches)
+                    .padding(.horizontal, Theme.Layout.contentInset - 10)
+            }
+        }
+    }
+
     private var tabPicker: some View {
         VStack(spacing: 10) {
             Picker("", selection: Binding(
@@ -222,7 +240,7 @@ struct SearchView: View {
                     Task { await model.load(tab: model.tab) }
                 }
             )) {
-                ForEach(TrackPlatform.allCases, id: \.self) { platform in
+                ForEach(TrackPlatform.allCases.filter { $0 != .local }, id: \.self) { platform in
                     Text(platform.displayName).tag(platform)
                 }
             }

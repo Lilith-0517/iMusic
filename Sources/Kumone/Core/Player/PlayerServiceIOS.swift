@@ -780,6 +780,26 @@ final class PlayerService: ObservableObject {
                                 localLease: OfflinePlaybackLease? = nil,
                                 skipsLocalCopies: Bool = false,
                                 resumeAt: TimeInterval = 0) async {
+        // An imported file plays straight from the container: no
+        // offline lease, no cache lookup, no network resolution.
+        if track.isLocalUpload {
+            guard let fileURL = LocalUploadStore.shared.fileURL(for: track) else {
+                handleUnplayable(track)
+                return
+            }
+            servedQuality = nil
+            unblockSource = nil
+            currentUnblockSourceID = nil
+            _ = await installResolvedAsset(
+                AVURLAsset(url: fileURL),
+                for: track,
+                generation: generation,
+                durationMS: track.durationMS > 0 ? track.durationMS : nil,
+                resumeAt: resumeAt
+            )
+            return
+        }
+
         let quality = SettingsManager.shared.audioQuality.rawValue
         let allowsUnblock = SettingsManager.shared.canResolveUnblockedTracks
         let cacheEnabled = SettingsManager.shared.enableAudioCache && !skipsLocalCopies
@@ -1405,6 +1425,15 @@ final class PlayerService: ObservableObject {
     }
 
     private func loadLyrics(for track: Track, generation: Int) async {
+        // Imported files carry their lyrics (or none) in the file
+        // itself; there is no platform to ask.
+        if track.isLocalUpload {
+            let embedded = LocalUploadStore.shared.record(for: track)?.lyrics
+            guard generation == resolveGeneration else { return }
+            lyrics = embedded.map { LyricsParser.parseEmbedded($0) } ?? ParsedLyrics()
+            updateLyricsCursor(at: progress)
+            return
+        }
         let scope = offlineAccountScope
         if let scope, let saved = await OfflineMetadataStore.shared.lyrics(trackID: track.id, scope: scope) {
             guard generation == resolveGeneration else { return }
@@ -1667,7 +1696,7 @@ final class PlayerService: ObservableObject {
     // MARK: - Scrobble
 
     private func scrobbleStartIfNeeded() {
-        guard let track = currentTrack, !startScrobbled else { return }
+        guard let track = currentTrack, !track.isLocalUpload, !startScrobbled else { return }
         startScrobbled = true
         let trackID = track.id
         let sourceID = source.sourceID
@@ -1677,7 +1706,7 @@ final class PlayerService: ObservableObject {
     }
 
     private func scrobbleIfNeeded(completed: Bool) {
-        guard let track = currentTrack, !scrobbled, progress > 1 else { return }
+        guard let track = currentTrack, !track.isLocalUpload, !scrobbled, progress > 1 else { return }
         scrobbled = true
         let seconds = completed ? Int(duration) : Int(progress)
         let sourceID = source.sourceID

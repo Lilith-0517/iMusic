@@ -158,7 +158,7 @@ extension Track {
             info["strMediaMid"] = platformExtraID ?? nativeID
         case .migu:
             info["copyrightId"] = nativeID
-        case .netease, .kuwo:
+        case .netease, .kuwo, .local:
             break
         }
         return info

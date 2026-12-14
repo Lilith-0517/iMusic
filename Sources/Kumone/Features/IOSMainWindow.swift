@@ -724,6 +724,9 @@ struct IOSLibraryView: View {
                 NavigationLink(value: Destination.downloaded) {
                     Label("已下载", systemImage: "arrow.down.circle.fill")
                 }
+                NavigationLink(value: Destination.localUploads) {
+                    Label("本地上传", systemImage: "square.and.arrow.down.fill")
+                }
             }
             .listRowBackground(Color(uiColor: .secondarySystemBackground))
 

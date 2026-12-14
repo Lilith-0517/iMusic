@@ -53,7 +53,7 @@ enum PlatformCommentService {
                 return .page(try await miguComments(contentID: contentID, limit: limit))
             case .kugou:
                 return await kugouComments(track: track, limit: limit)
-            case .netease:
+            case .netease, .local:
                 return .unsupported
             }
         } catch {

@@ -154,14 +154,20 @@ final class AccountStore: ObservableObject {
     }
 
     func isLiked(_ trackID: Int) -> Bool {
-        if isGuestMode { return localLikedTrackIDs.contains(trackID) }
+        // Locally liked tracks (guest favorites and imported files,
+        // whose ids are negative hashes) count in every mode; the
+        // account set only ever holds positive NetEase ids.
+        if localLikedTrackIDs.contains(trackID) { return true }
+        if isGuestMode { return false }
         return likedTrackIDs.contains(trackID)
     }
 
     /// Callers holding the `Track` itself use this, so a guest-mode favorite
     /// can be stored in full without a metadata round-trip.
     func toggleLike(track: Track) async {
-        guard isGuestMode else { await toggleLike(trackID: track.id); return }
+        // An imported file has no NetEase identity to like against;
+        // it favorites locally in every mode, like a guest track.
+        guard isGuestMode || track.isLocalUpload else { await toggleLike(trackID: track.id); return }
         if localLikedTrackIDs.contains(track.id) {
             removeLocalLike(trackID: track.id)
         } else {
@@ -170,6 +176,16 @@ final class AccountStore: ObservableObject {
     }
 
     func toggleLike(trackID: Int) async {
+        // Callers that only hold an id (lock screen, player bar): an
+        // imported track favorites locally, never through NetEase.
+        if let upload = LocalUploadStore.shared.records.first(where: { $0.track.id == trackID }) {
+            if localLikedTrackIDs.contains(trackID) {
+                removeLocalLike(trackID: trackID)
+            } else {
+                addLocalLike(upload.track)
+            }
+            return
+        }
         if isGuestMode {
             if localLikedTrackIDs.contains(trackID) {
                 removeLocalLike(trackID: trackID)
@@ -300,6 +316,26 @@ final class AccountStore: ObservableObject {
             playlist.tracks.removeAll { ids.contains($0.id) }
             for trackID in ids { playlist.addedAtByTrackID?[trackID] = nil }
         }
+    }
+
+    /// Removes tracks from every local playlist and from favorites.
+    /// Used when an imported file is deleted, so no playlist keeps a
+    /// dead entry pointing at a file that no longer exists.
+    func removeTracksEverywhere(ids: Set<Int>) {
+        guard !ids.isEmpty else { return }
+        var changed = false
+        for playlist in localPlaylists where playlist.tracks.contains(where: { ids.contains($0.id) }) {
+            updateLocalPlaylist(id: playlist.id) { playlist in
+                playlist.tracks.removeAll { ids.contains($0.id) }
+                for trackID in ids { playlist.addedAtByTrackID?[trackID] = nil }
+            }
+            changed = true
+        }
+        if localLikedTracks.contains(where: { ids.contains($0.id) }) {
+            removeLocalLikedTracks(withIDs: ids)
+            changed = true
+        }
+        if changed { persistLocalLibrary() }
     }
 
     /// Persists the detail page's sort choice on the playlist record.

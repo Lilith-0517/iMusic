@@ -363,6 +363,7 @@ final class DownloadManager: ObservableObject {
             if accountScope == requestedScope { errorMessage = String(localized: "登录后即可下载歌曲") }
             return false
         }
+        let tracks = tracks.filter { !$0.isLocalUpload }
         guard !tracks.isEmpty else { return false }
         if let name {
             catalog.collections.removeAll { $0.id == owner && $0.accountScope == scope }

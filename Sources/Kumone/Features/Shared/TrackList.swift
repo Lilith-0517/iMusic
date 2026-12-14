@@ -413,10 +413,12 @@ struct TrackRow: View {
                 openDestination(.artist(artist.id))
             }
         }
-        Divider()
-        Button("复制链接") {
-            Platform.copyToPasteboard(string: Upstream.songPageURL(id: track.id)?.absoluteString ?? "")
-            ToastCenter.shared.show(String(localized: "链接已复制"))
+        if !track.isLocalUpload {
+            Divider()
+            Button("复制链接") {
+                Platform.copyToPasteboard(string: Upstream.songPageURL(id: track.id)?.absoluteString ?? "")
+                ToastCenter.shared.show(String(localized: "链接已复制"))
+            }
         }
     }
 }

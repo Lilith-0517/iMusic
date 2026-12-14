@@ -32,6 +32,16 @@ struct TrackDownloadButton: View {
         return String(localized: "下载")
     }
     var body: some View {
+        // An imported file is already on the device; there is
+        // nothing to download. Keep the slot so rows stay aligned.
+        if track.isLocalUpload {
+            Color.clear.frame(width: 24, height: 24)
+        } else {
+            downloadButton
+        }
+    }
+
+    private var downloadButton: some View {
         Button(action: activate) {
             TrackDownloadButtonIcon(isActive: isActive || isSubmitting, isComplete: isDownloaded && status == nil,
                                     showsFraction: isActive, progress: state.progress)

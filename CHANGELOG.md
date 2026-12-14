@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.11.0 - 2026-12-15
+
+### Added
+
+- **Local uploads**: 「我的 → 本地上传」 imports your own audio files (mp3 / m4a / wav / flac and more, multi-select) from the Files app; files are copied into the app container and kept there. Title / artist / album / cover art / embedded lyrics are read from the file (falling back to the file name), and imported tracks play like any other song — queue, next/previous, seek, background playback and lock-screen controls included — with no network resolution involved. They can be liked, added to local playlists, and found from search (a 「本地上传」 section above platform results, plus in-page search). Deleting an upload removes its file and purges it from playlists and favorites; the global backup now carries uploaded audio files along with the library, so a restore brings the songs themselves back.
+
+---
+
+### 新增
+
+- **本地上传**：「我的 → 本地上传」可从「文件」导入自己的音频（mp3 / m4a / wav / flac 等，支持多选），文件复制进应用容器持久保存。自动读取文件内的标题 / 歌手 / 专辑 / 封面 / 内嵌歌词（读不到就用文件名），导入的歌曲与普通歌曲一样播放——队列、上一首 / 下一首、进度、后台播放、锁屏控制都正常，且不走任何网络音源解析。可以加入「喜欢」和本地歌单，也能在搜索中找到（平台结果上方有「本地上传」分区，页面内也可搜索）。删除导入歌曲会清理音频文件并同步移除歌单与「喜欢」中的引用；全局备份现在会连同上传的音频文件一起打包，恢复时歌曲本身也能回来。
+
 ## 1.10.7 - 2026-12-05
 
 ### Fixed

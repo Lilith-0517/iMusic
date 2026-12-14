@@ -1159,6 +1159,16 @@ final class PlayerService: ObservableObject {
 
     private func resolveAndLoad(_ track: Track, generation: Int,
                                 localLease: OfflinePlaybackLease? = nil, resumeAt: TimeInterval = 0) async {
+        // An imported file plays straight from the container: no
+        // offline lease, no cache lookup, no network resolution.
+        if track.isLocalUpload {
+            guard let fileURL = LocalUploadStore.shared.fileURL(for: track) else {
+                unavailableOffline(track, generation: generation)
+                return
+            }
+            playLocalFile(fileURL, lease: nil, for: track, generation: generation, from: resumeAt)
+            return
+        }
         // A downloaded copy beats the network, and is all there is without one.
         if let lease = await acquireOfflineLease(for: track, generation: generation, reusing: localLease) {
             playLocalFile(lease.url, lease: lease, for: track, generation: generation, from: resumeAt)
@@ -2790,6 +2800,15 @@ final class PlayerService: ObservableObject {
     }
 
     private func loadLyrics(for track: Track, generation: Int) async {
+        // Imported files carry their lyrics (or none) in the file
+        // itself; there is no platform to ask.
+        if track.isLocalUpload {
+            let embedded = LocalUploadStore.shared.record(for: track)?.lyrics
+            guard !Task.isCancelled, generation == resolveGeneration else { return }
+            lyrics = embedded.map { LyricsParser.parseEmbedded($0) } ?? ParsedLyrics()
+            updateLyricsCursor(at: progress)
+            return
+        }
         let scope = offlineAccountScope
         if let scope, let saved = await OfflineMetadataStore.shared.lyrics(trackID: track.id, scope: scope) {
             guard !Task.isCancelled, generation == resolveGeneration else { return }
@@ -3337,7 +3356,7 @@ final class PlayerService: ObservableObject {
     /// point playback actually begins — the cache-hit path and the streaming
     /// path both reach it, and `startPlaying` clears the flag.
     private func scrobbleStartIfNeeded(_ track: Track) {
-        guard !startScrobbled else { return }
+        guard !track.isLocalUpload, !startScrobbled else { return }
         startScrobbled = true
         let tid = track.id
         let sid = source.sourceID
@@ -3345,7 +3364,7 @@ final class PlayerService: ObservableObject {
     }
 
     private func scrobbleIfNeeded(completed: Bool) {
-        guard let track = currentTrack, !scrobbled, progress > 1 else { return }
+        guard let track = currentTrack, !track.isLocalUpload, !scrobbled, progress > 1 else { return }
         scrobbled = true
         let seconds = completed ? Int(duration) : Int(progress)
         let sourceID = source.sourceID

@@ -130,6 +130,29 @@ enum LyricsParser {
         return lines
     }
 
+    /// Lyrics embedded in an imported audio file: timed LRC when the
+    /// file carries timestamps, otherwise plain lines given a steady
+    /// cadence so the lyric view can still present them in order.
+    static func parseEmbedded(_ text: String) -> ParsedLyrics {
+        let timed = parse(LyricResponse(
+            lrc: .init(lyric: text), tlyric: nil, romalrc: nil,
+            yrc: nil, ytlrc: nil, yromalrc: nil,
+            lyricUser: nil, transUser: nil, nolyric: nil, uncollected: nil
+        ))
+        if !timed.lines.isEmpty { return timed }
+        let plainLines = text.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        var out = ParsedLyrics()
+        out.lines = plainLines.indices.map { index in
+            let start = TimeInterval(index) * 4
+            return LyricLine(id: index, time: start, end: start + 4,
+                             text: plainLines[index],
+                             words: spreadWords(plainLines[index], from: start, to: start + 4))
+        }
+        return out
+    }
+
     static func parse(_ response: LyricResponse) -> ParsedLyrics {
         var out = ParsedLyrics()
         out.contributor = response.lyricUser?.nickname

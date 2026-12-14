@@ -557,6 +557,11 @@ extension String {
         // Local files (e.g. custom playlist covers) have no CDN to ask
         // for a resize; the image cache downscales on decode instead.
         if hasPrefix("file://") { return URL(string: self) }
+        // Imported tracks store their cover as a relative marker so
+        // the reference survives the container path changing.
+        if hasPrefix(LocalCoverRef.markerPrefix) {
+            return LocalCoverRef.fileURL(for: String(dropFirst(LocalCoverRef.markerPrefix.count)))
+        }
         guard var components = URLComponents(string: self) else { return nil }
         if components.scheme == "http" { components.scheme = "https" }
         // Replacing a previous size keeps the CDN and local decoder in sync;

@@ -48,7 +48,7 @@ enum PlatformAudioResolver {
                 NativePlaybackDiagnostics.record("咪咕原生解析成功", trackID: track.id)
             }
             return resolved
-        case .netease: return nil
+        case .netease, .local: return nil
         }
     }
 

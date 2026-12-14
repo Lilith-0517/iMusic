@@ -31,7 +31,7 @@ enum PlatformLyricService {
             case .kugou: response = try await kugouLyric(track)
             case .kuwo: response = try await kuwoLyric(track)
             case .migu: response = try await miguLyric(track)
-            case .netease: response = nil
+            case .netease, .local: response = nil
             }
         } catch {
             return nil

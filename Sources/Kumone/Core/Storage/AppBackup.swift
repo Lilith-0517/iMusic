@@ -82,6 +82,21 @@ struct LibraryBackup: Codable {
     var likedTracks: [Track]
     var nextPlaylistID: Int
     var covers: [String: Data]
+    /// Imported audio files, record plus file bytes, so a restore
+    /// brings the songs themselves back — playlists referencing
+    /// them would otherwise point at files that do not exist.
+    /// Optional: backups written before local uploads existed
+    /// decode with nil, and restoring one leaves current uploads
+    /// untouched.
+    var uploads: [UploadBackup]?
+}
+
+/// One imported file in a backup: its record, the audio bytes, and
+/// the extracted cover image when it has one.
+struct UploadBackup: Codable {
+    var record: LocalUploadRecord
+    var audio: Data
+    var cover: Data?
 }
 
 enum BackupError: LocalizedError {
@@ -217,11 +232,20 @@ enum BackupManager {
         // it from the current minimum is safe even if playlists were
         // created and deleted since.
         let nextPlaylistID = (account.localPlaylists.map(\.id).min() ?? 0) - 1
+        let uploads = LocalUploadStore.shared.records.compactMap { record -> UploadBackup? in
+            guard let audio = try? Data(contentsOf: LocalUploadStore.fileURL(for: record))
+            else { return nil }
+            let cover = record.coverFileName.flatMap {
+                try? Data(contentsOf: LocalCoverRef.fileURL(for: $0))
+            }
+            return UploadBackup(record: record, audio: audio, cover: cover)
+        }
         return LibraryBackup(
             playlists: account.localPlaylists,
             likedTracks: account.localLikedTracks,
             nextPlaylistID: nextPlaylistID,
-            covers: covers
+            covers: covers,
+            uploads: uploads
         )
     }
 
@@ -327,6 +351,16 @@ enum BackupManager {
             likedTracks: library.likedTracks,
             nextPlaylistID: nextPlaylistID
         )
+
+        // Imported files travel with the library portion. A backup
+        // without an uploads section (written before the feature)
+        // leaves the current uploads alone; one with it replaces
+        // them wholesale, like playlists.
+        if let uploads = library.uploads {
+            LocalUploadStore.shared.replaceAll(with: uploads.map {
+                (record: $0.record, audio: $0.audio, cover: $0.cover)
+            })
+        }
 
         // Covers of playlists the restore replaced are orphaned files.
         for fileName in oldCoverNames.subtracting(newCoverNames) {

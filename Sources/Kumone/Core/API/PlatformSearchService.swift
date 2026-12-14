@@ -17,6 +17,7 @@ enum PlatformSearchService {
         case .kugou: return try await searchKugou(keywords, limit: limit)
         case .qq: return try await searchQQ(keywords, limit: limit)
         case .migu: return try await searchMigu(keywords, limit: limit)
+        case .local: return await LocalUploadStore.shared.search(keywords)
         }
     }
 

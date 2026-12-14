@@ -43,6 +43,10 @@ enum TrackPlatform: String, Codable, Hashable, CaseIterable {
     case kugou = "kg"
     case qq = "tx"
     case migu = "mg"
+    /// An audio file the user imported from the Files app. Never an LX
+    /// source id: local tracks play straight from the container and
+    /// must not enter any network resolution chain.
+    case local = "local"
 
     var displayName: String {
         switch self {
@@ -51,6 +55,7 @@ enum TrackPlatform: String, Codable, Hashable, CaseIterable {
         case .kugou: return String(localized: "酷狗")
         case .qq: return String(localized: "QQ音乐")
         case .migu: return String(localized: "咪咕")
+        case .local: return String(localized: "本地")
         }
     }
 }
@@ -89,6 +94,9 @@ struct Track: Codable, Hashable, Identifiable {
     /// skip a known-paid track without a network round trip; an unknown
     /// flag still ends at the platform's own refusal.
     let platformPaid: Bool?
+
+    /// True for a user-imported local file (see `LocalUploadStore`).
+    var isLocalUpload: Bool { platform == .local }
 
     var artistNames: String { artists.map(\.name).joined(separator: " / ") }
     var duration: TimeInterval { TimeInterval(durationMS) / 1000 }

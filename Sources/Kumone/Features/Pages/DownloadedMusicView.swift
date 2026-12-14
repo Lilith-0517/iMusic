@@ -414,7 +414,9 @@ struct TrackDownloadActions: View {
 
     @ViewBuilder
     private var content: some View {
-        if let job, job.status == .complete {
+        if track.isLocalUpload {
+            EmptyView()
+        } else if let job, job.status == .complete {
             Button(role: .destructive) { Task { await downloads.deleteLocalAudio(trackID: track.id) } } label: {
                 actionLabel("移除下载", systemImage: "trash")
             }

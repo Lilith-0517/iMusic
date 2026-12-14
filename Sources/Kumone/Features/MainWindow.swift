@@ -351,6 +351,8 @@ struct MainWindow: View {
         switch selection {
         case .downloaded:
             DownloadedMusicView()
+        case .localUploads:
+            LocalUploadsView()
         case .home:
             HomeView()
         case .explore:

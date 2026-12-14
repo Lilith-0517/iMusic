@@ -7,7 +7,7 @@ struct SongCommentsMenuButton: View {
     let action: () -> Void
 
     static func isAvailable(for track: Track) -> Bool {
-        guard !track.isCloud else { return false }
+        guard !track.isCloud, !track.isLocalUpload else { return false }
         // NetEase threads key on the (positive) song id; the other
         // platforms key on their platform id — their local ids are
         // negative hashes, so the old `id > 0` test hid them all.
