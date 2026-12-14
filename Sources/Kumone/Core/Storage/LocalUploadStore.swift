@@ -239,12 +239,12 @@ final class LocalUploadStore: ObservableObject {
     /// Copies one picked file into the container, reads its metadata,
     /// and returns the record. Throws (leaving nothing behind) when
     /// AVFoundation cannot open the file as audio.
-    private static func copyAndDescribe(_ source: URL, originalName: String,
+    private nonisolated static func copyAndDescribe(_ source: URL, originalName: String,
                                         fileSize: Int64) async throws -> LocalUploadRecord {
         let id = UUID().uuidString
         let ext = source.pathExtension.lowercased()
         let fileName = ext.isEmpty ? id : "\(id).\(ext)"
-        let destination = directory.appendingPathComponent(fileName)
+        let destination = LocalCoverRef.directory.appendingPathComponent(fileName)
         do {
             try FileManager.default.copyItem(at: source, to: destination)
         } catch {
@@ -305,7 +305,7 @@ final class LocalUploadStore: ObservableObject {
             }
         }
 
-        let size = fileSize > 0 ? fileSize : fileSize(at: destination)
+        let size = fileSize > 0 ? fileSize : Self.fileSize(at: destination)
         return LocalUploadRecord(
             id: id,
             fileName: fileName,
@@ -321,7 +321,7 @@ final class LocalUploadStore: ObservableObject {
         )
     }
 
-    private static func fileSize(at url: URL) -> Int64 {
+    private nonisolated static func fileSize(at url: URL) -> Int64 {
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         return (attributes?[.size] as? NSNumber)?.int64Value ?? 0
     }
@@ -329,7 +329,7 @@ final class LocalUploadStore: ObservableObject {
     /// Downscales embedded artwork to a JPEG beside the audio file,
     /// mirroring `PlaylistCoverStore` so a multi-megabyte embedded
     /// cover is never kept at full size.
-    private static func saveCover(_ data: Data, id: String) -> String? {
+    private nonisolated static func saveCover(_ data: Data, id: String) -> String? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

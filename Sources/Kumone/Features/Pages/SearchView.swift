@@ -221,7 +221,7 @@ struct SearchView: View {
     @ViewBuilder
     private var localUploadResults: some View {
         let matches = localUploads.search(searchText)
-        if !matches.isEmpty, model.platform == .netease, model.tab == .all || model.tab == .songs {
+        if !matches.isEmpty, model.platform == .netease, (model.tab == .all || model.tab == .songs) {
             VStack(alignment: .leading, spacing: 10) {
                 SectionHeader(title: "本地上传")
                     .padding(.horizontal, Theme.Layout.contentInset)

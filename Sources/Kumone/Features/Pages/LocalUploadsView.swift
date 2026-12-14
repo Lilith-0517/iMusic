@@ -170,7 +170,7 @@ struct LocalUploadsView: View {
                     } else {
                         Image(systemName: "square.and.arrow.down")
                     }
-                    Text(store.isImporting ? "导入中…" : "导入音频")
+                    Text(store.isImporting ? String(localized: "导入中…") : String(localized: "导入音频"))
                 }
                 .font(.system(size: 12.5, weight: .medium))
                 .lineLimit(1)
