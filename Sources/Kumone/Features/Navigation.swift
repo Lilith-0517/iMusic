@@ -208,6 +208,21 @@ extension View {
     func appDestinations() -> some View {
         modifier(DestinationsModifier())
     }
+
+    /// Restores the soft blurred top scroll-edge transition from iOS 26.
+    /// iOS 27 changed `.automatic` to a crisp horizontal cutoff line.
+    @ViewBuilder
+    func softTopScrollEdge() -> some View {
+        #if os(iOS)
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
 }
 
 /// Trailing spacer for scrollable pages so the last row clears the

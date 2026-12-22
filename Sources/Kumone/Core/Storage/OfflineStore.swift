@@ -297,6 +297,34 @@ actor OfflineStore {
         }
     }
 
+    /// Closes the SQLite handle and replaces the entire `Offline/` directory
+    /// from an imported folder (e.g. LiveContainer migration or offline backup).
+    func replaceDirectory(from sourceURL: URL) throws {
+        database = nil
+        let fm = FileManager.default
+        let parent = directory.deletingLastPathComponent()
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        let rollbackURL = parent.appendingPathComponent("Offline.rollback-\(UUID().uuidString)", isDirectory: true)
+        let hadExisting = fm.fileExists(atPath: directory.path)
+        if hadExisting {
+            try fm.moveItem(at: directory, to: rollbackURL)
+        }
+        do {
+            try fm.copyItem(at: sourceURL, to: directory)
+            if hadExisting {
+                try? fm.removeItem(at: rollbackURL)
+            }
+        } catch {
+            try? fm.removeItem(at: directory)
+            if hadExisting {
+                try? fm.moveItem(at: rollbackURL, to: directory)
+            }
+            throw error
+        }
+        // Validate and replay WAL on the imported SQLite index right away.
+        _ = try preparedDatabase()
+    }
+
     private func preparedDatabase() throws -> OfflineAudioDatabase {
         if let database { return database }
         try makeDirectory(directory)

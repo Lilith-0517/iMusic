@@ -955,6 +955,7 @@ struct IOSLibraryView: View {
         // cards on the grouped gray. Sections set that row fill above.
         .scrollContentBackground(.hidden)
         .background(Platform.windowBackgroundColor)
+        .softTopScrollEdge()
         .navigationTitle("我的")
         .alert("新建歌单", isPresented: $showNewPlaylist) {
             TextField("歌单名称", text: $newPlaylistName)

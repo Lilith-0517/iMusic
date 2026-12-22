@@ -127,6 +127,7 @@ struct HomeView: View {
             }
         }
         .background(Platform.windowBackgroundColor)
+        .softTopScrollEdge()
         .navigationTitle("推荐")
         .task(id: account.isLoggedIn) {
             await model.load(loggedIn: account.isLoggedIn)

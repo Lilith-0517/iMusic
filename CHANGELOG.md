@@ -7,6 +7,28 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.13.0 - 2026-12-22
+
+### Added
+
+- **LX source backup & restore**: Added an optional 「音源（LX 自定义音源）」 toggle to JSON backup export and restore confirmation; older backups without this field remain compatible.
+- **Offline downloads folder export & import**: Added 「导出已下载与音源文件夹」 and 「从文件夹导入已下载与音源」 in Settings → 备份与恢复. Directly detects LiveContainer's `iMusic` or `Offline` folder so downloaded audio (with index, lyrics, and artwork) and LX sources can migrate cleanly without inflating JSON memory.
+
+### Improved
+
+- **Soft top scroll edge on iOS 27**: Applied `.scrollEdgeEffectStyle(.soft, for: .top)` on `推荐`, `搜索`, and `我的` to restore the smooth progressive blur fade from iOS 26 instead of iOS 27's sharp horizontal cutoff line.
+
+---
+
+### 新增
+
+- **LX 音源备份与恢复**：JSON 备份与恢复确认界面新增「音源（LX 自定义音源）」独立开关，兼容旧版备份文件。
+- **已下载与音源文件夹导出 / 导入**：设置 → 备份与恢复新增「导出已下载与音源文件夹」与「从文件夹导入已下载与音源」；可直接选取 LiveContainer 中的 `iMusic` 或 `Offline` 文件夹，原样迁移已下载音频、离线索引、歌词封面和 LX 音源。
+
+### 改进
+
+- **iOS 27 顶栏恢复柔和渐变**：「推荐」「搜索」「我的」页面加上 `.scrollEdgeEffectStyle(.soft, for: .top)`，消除 iOS 27 顶栏下沿生硬的横切分界线，恢复 iOS 26 的柔和过渡。
+
 ## 1.12.1 - 2026-12-22
 
 ### Fixed

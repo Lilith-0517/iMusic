@@ -4,16 +4,15 @@ import SwiftUI
 /// Global backup & restore （设置 → 数据 → 备份与恢复）.
 ///
 /// One JSON file carries the user's portable state: the app settings
-/// (`SettingsBackup`) and/or the local library (`LibraryBackup` —
-/// playlists, liked songs, custom covers), each portion independently
+/// (`SettingsBackup`), the local library (`LibraryBackup` — playlists,
+/// liked songs, custom covers, local uploads), and/or imported LX custom
+/// audio source scripts (`lxSources`), each portion independently
 /// selectable at export and at restore time. Restoring a portion
 /// replaces the current data of that kind wholesale.
 ///
-/// Deliberately NOT included: account/session state, downloaded audio,
-/// caches — and the LX source scripts themselves (they live in
-/// `lx-sources.json` and are re-importable documents, not settings;
-/// the LX-related *settings* — gray-track unlock and the enabled
-/// source list — are part of `SettingsBackup`).
+/// Downloaded audio lives in `Library/Application Support/iMusic/Offline/`
+/// and is migrated via folder export/import so large FLAC libraries never
+/// inflate JSON memory.
 struct AppBackup: Codable {
     static let formatName = "iMusic Backup"
     static let currentVersion = 1
@@ -25,6 +24,9 @@ struct AppBackup: Codable {
     var appVersion: String?
     var settings: SettingsBackup?
     var library: LibraryBackup?
+    /// Imported LX custom-source scripts (`lx-sources.json`). Optional so
+    /// backups written by older builds decode cleanly with nil.
+    var lxSources: [LXSourceScript]?
 }
 
 /// A snapshot of `SettingsManager`'s persisted values (plus the theme
@@ -159,15 +161,31 @@ enum BackupManager {
 
     // MARK: - Capture
 
-    static func makeBackup(includeSettings: Bool, includePlaylists: Bool) -> AppBackup {
+    static func makeBackup(
+        includeSettings: Bool,
+        includePlaylists: Bool,
+        includeLXSources: Bool = false
+    ) -> AppBackup {
         AppBackup(
             format: AppBackup.formatName,
             version: AppBackup.currentVersion,
             createdAt: Date(),
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
             settings: includeSettings ? captureSettings() : nil,
-            library: includePlaylists ? captureLibrary() : nil
+            library: includePlaylists ? captureLibrary() : nil,
+            lxSources: includeLXSources ? LXSourceStore.shared.scripts : nil
         )
+    }
+
+    static func applyLXSources(_ scripts: [LXSourceScript]) {
+        LXSourceStore.shared.replaceAll(with: scripts)
+    }
+
+    static func suggestedOfflineFolderName(for date: Date = Date()) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return "iMusic-Offline-\(formatter.string(from: date))"
     }
 
     static func captureSettings() -> SettingsBackup {

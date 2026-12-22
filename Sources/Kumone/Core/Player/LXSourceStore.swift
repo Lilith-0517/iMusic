@@ -124,6 +124,12 @@ final class LXSourceStore: ObservableObject {
         persist()
     }
 
+    /// Replaces the whole LX source list (used by backup/folder restore).
+    func replaceAll(with newScripts: [LXSourceScript]) {
+        scripts = newScripts
+        persist()
+    }
+
     /// Re-downloads a URL-imported script and replaces its code/metadata.
     func refresh(id: UUID) async throws {
         guard let index = scripts.firstIndex(where: { $0.id == id }),

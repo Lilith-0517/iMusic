@@ -1010,6 +1010,15 @@ final class DownloadManager: ObservableObject {
         }
     }
 
+    /// Re-reads `downloads.json` and rescans `OfflineStore` after a folder
+    /// restore replaces the offline directory on disk.
+    func reloadAfterImport() async {
+        catalog = (try? await persistence.load()) ?? DownloadCatalog()
+        collections = catalog.collections
+        jobs = catalog.jobs
+        await refreshLibrary()
+    }
+
     func refreshLibrary() async {
         let requestID = UUID()
         libraryScanID = requestID

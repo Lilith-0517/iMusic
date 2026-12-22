@@ -217,6 +217,7 @@ struct SearchView: View {
             }
         }
         .background(Platform.windowBackgroundColor)
+        .softTopScrollEdge()
     }
 
     /// Imported files matching the query, above the platform
