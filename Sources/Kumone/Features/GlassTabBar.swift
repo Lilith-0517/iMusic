@@ -23,6 +23,7 @@ struct GlassTabBar: View {
 
     let items: [Item]
     @Binding var selection: IOSTab
+    var horizontalPadding: CGFloat = 12
     var onReselect: (IOSTab) -> Void = { _ in }
 
     @Environment(\.colorScheme) private var colorScheme
@@ -69,7 +70,7 @@ struct GlassTabBar: View {
         }
         .clipShape(Capsule())
         .shadow(color: .black.opacity(colorScheme == .dark ? 0.28 : 0.10), radius: 12, y: 4)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, horizontalPadding)
     }
 
     private func itemLabel(_ item: GlassTabBar.Item) -> some View {

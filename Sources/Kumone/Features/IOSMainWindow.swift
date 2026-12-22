@@ -37,8 +37,6 @@ public struct IOSMainWindow: View {
     @State private var showLogin = false
     @State private var showSettings = false
     @State private var homePath: [Destination] = []
-    @State private var explorePath: [Destination] = []
-    @State private var settingsPath: [Destination] = []
     @State private var searchPath: [Destination] = []
     @State private var libraryPath: [Destination] = []
     @State private var iPadPath: [Destination] = []
@@ -275,32 +273,33 @@ public struct IOSMainWindow: View {
                 tabStack(.home) { HomeView() }
             }
 
-            Tab("精选", systemImage: "square.grid.2x2", value: .explore) {
-                tabStack(.explore) { ExploreView() }
+            if settings.iosTabBarStyle == .unified {
+                Tab("搜索", systemImage: "magnifyingglass", value: .search) {
+                    tabStack(.search) { SearchView(query: "") }
+                }
             }
 
             Tab("我的", systemImage: "person.crop.circle", value: .library) {
                 tabStack(.library) { IOSLibraryView(showLogin: $showLogin) }
             }
 
-            Tab("设置", systemImage: "gearshape", value: .settings) {
-                SettingsTabPage()
-            }
-
-            Tab(value: .search, role: .search) {
-                tabStack(.search) { SearchView(query: "") }
-            } label: {
-                Label("搜索", systemImage: "magnifyingglass")
+            if settings.iosTabBarStyle == .split {
+                Tab(value: .search, role: .search) {
+                    tabStack(.search) { SearchView(query: "") }
+                } label: {
+                    Label("搜索", systemImage: "magnifyingglass")
+                }
             }
         }
+        // Rebuild TabView cleanly when switching between split (role: .search)
+        // and unified 3-tab pill layouts from SettingsSheet.
+        .id(settings.iosTabBarStyle)
     }
 
     private var customTabInterface: some View {
         ZStack(alignment: .bottom) {
             ZStack {
                 page(.home) { tabStack(.home) { HomeView() } }
-                page(.explore) { tabStack(.explore) { ExploreView() } }
-                page(.settings) { SettingsTabPage() }
                 page(.search) { tabStack(.search) { SearchView(query: "") } }
                 page(.library) { tabStack(.library) { IOSLibraryView(showLogin: $showLogin) } }
             }
@@ -317,8 +316,22 @@ public struct IOSMainWindow: View {
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
 
-                    GlassTabBar(items: Self.tabItems, selection: $selectedTab) { tab in
-                        popToRoot(tab)
+                    if settings.iosTabBarStyle == .split {
+                        HStack(spacing: 10) {
+                            GlassTabBar(
+                                items: Self.splitTabItems,
+                                selection: $selectedTab,
+                                horizontalPadding: 0
+                            ) { tab in
+                                popToRoot(tab)
+                            }
+                            detachedSearchButton
+                        }
+                        .padding(.horizontal, 12)
+                    } else {
+                        GlassTabBar(items: Self.unifiedTabItems, selection: $selectedTab) { tab in
+                            popToRoot(tab)
+                        }
                     }
                 }
                 .padding(.bottom, 6)
@@ -327,13 +340,43 @@ public struct IOSMainWindow: View {
         }
         .animation(AppAnimation.standard, value: player.hasCurrentTrack)
         .animation(AppAnimation.standard, value: chromeVisibility.isBottomChromeHidden)
+        .animation(AppAnimation.standard, value: settings.iosTabBarStyle)
+    }
+
+    private var detachedSearchButton: some View {
+        let isSelected = selectedTab == .search
+        return Button {
+            if isSelected {
+                popToRoot(.search)
+            } else {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                    selectedTab = .search
+                }
+            }
+        } label: {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(isSelected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.primary.opacity(0.85)))
+                .frame(width: 64, height: 64)
+                .background { Circle().fill(.regularMaterial) }
+                .overlay {
+                    Circle().strokeBorder(
+                        isSelected
+                            ? AnyShapeStyle(Theme.accent.opacity(0.55))
+                            : AnyShapeStyle(Color.white.opacity(resolvedColorScheme == .dark ? 0.08 : 0.22)),
+                        lineWidth: isSelected ? 1 : 0.5
+                    )
+                }
+                .clipShape(Circle())
+                .shadow(color: .black.opacity(resolvedColorScheme == .dark ? 0.28 : 0.10), radius: 12, y: 4)
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel("搜索")
     }
 
     private func popToRoot(_ tab: IOSTab) {
         switch tab {
         case .home: homePath = []
-        case .explore: explorePath = []
-        case .settings: settingsPath = []
         case .search: searchPath = []
         case .library: libraryPath = []
         }
@@ -359,7 +402,7 @@ public struct IOSMainWindow: View {
     ) -> some View {
         NavigationStack(path: binding(for: tab)) {
             content()
-                .navigationBarTitleDisplayMode(.inline)
+                .navigationBarTitleDisplayMode(.large)
                 .appDestinations()
         }
         .publishesWindowHorizontalInsets()
@@ -379,8 +422,6 @@ public struct IOSMainWindow: View {
     private func binding(for tab: IOSTab) -> Binding<[Destination]> {
         switch tab {
         case .home: return $homePath
-        case .explore: return $explorePath
-        case .settings: return $settingsPath
         case .search: return $searchPath
         case .library: return $libraryPath
         }
@@ -388,16 +429,19 @@ public struct IOSMainWindow: View {
 }
 
 enum IOSTab: Hashable {
-    case home, explore, settings, search, library
+    case home, search, library
 }
 
 extension IOSMainWindow {
-    static let tabItems: [GlassTabBar.Item] = [
+    static let splitTabItems: [GlassTabBar.Item] = [
         .init(tab: .home, title: "推荐", icon: "house"),
-        .init(tab: .explore, title: "精选", icon: "square.grid.2x2"),
         .init(tab: .library, title: "我的", icon: "person.crop.circle"),
+    ]
+
+    static let unifiedTabItems: [GlassTabBar.Item] = [
+        .init(tab: .home, title: "推荐", icon: "house"),
         .init(tab: .search, title: "搜索", icon: "magnifyingglass"),
-        .init(tab: .settings, title: "设置", icon: "gearshape"),
+        .init(tab: .library, title: "我的", icon: "person.crop.circle"),
     ]
 }
 
@@ -570,7 +614,7 @@ struct IOSMiniPlayerBar: View {
                     Image(systemName: "backward.fill")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 38, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.pressable)
@@ -581,9 +625,9 @@ struct IOSMiniPlayerBar: View {
 
             Button(action: player.togglePlayPause) {
                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(.primary)
-                    .frame(width: 44, height: 44)
+                    .frame(width: 38, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.pressable)
@@ -594,7 +638,7 @@ struct IOSMiniPlayerBar: View {
                     Image(systemName: "forward.fill")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 38, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.pressable)
@@ -602,13 +646,13 @@ struct IOSMiniPlayerBar: View {
             }
         }
         .padding(.leading, 12)
-        .padding(.trailing, 6)
-        .padding(.vertical, 4)
+        .padding(.trailing, 8)
+        .padding(.vertical, 5)
         .frame(maxWidth: .infinity)
     }
 
     private var trackSummary: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .center, spacing: 10) {
             CachedAsyncImage(url: player.currentTrack?.album.picUrl?.resizedImageURL(128))
                 .frame(
                     width: artworkSize,
@@ -628,26 +672,26 @@ struct IOSMiniPlayerBar: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape(Rectangle())
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var artworkSize: CGFloat {
-        presentation.isInline ? 28 : 32
+        presentation.isInline ? 28 : 38
     }
 
     private var titleFont: Font {
-        .system(size: presentation.isInline ? 10 : 13, weight: .semibold)
+        .system(size: presentation.isInline ? 10 : 14.5, weight: .semibold)
     }
 
     private var artistFont: Font {
-        .system(size: presentation.isInline ? 8 : 10)
+        .system(size: presentation.isInline ? 8 : 11.5)
     }
 
     private var metadataSpacing: CGFloat {
-        presentation.isInline ? 2 : 3
+        presentation.isInline ? 2 : 2
     }
 
     private var nowPlayingAccessibilityLabel: String {
@@ -679,6 +723,7 @@ struct IOSMiniPlayerBar: View {
 struct IOSLibraryView: View {
     @Binding var showLogin: Bool
     @EnvironmentObject private var account: AccountStore
+    @Environment(\.presentSettingsSheet) private var presentSettingsSheet
     /// Observed so a 主题色 change re-renders the page: rows that style
     /// themselves with `Theme.accent` (the 喜欢 row's heart and label)
     /// read it at render time, and this page's body is otherwise only
@@ -869,6 +914,24 @@ struct IOSLibraryView: View {
                     .listRowBackground(Color(uiColor: .secondarySystemBackground))
                 }
             }
+
+            Section {
+                Button {
+                    presentSettingsSheet()
+                } label: {
+                    HStack {
+                        Label("设置", systemImage: "gearshape")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .listRowBackground(Color(uiColor: .secondarySystemBackground))
 
             Section {
                 PlayerClearanceSpacer()

@@ -235,6 +235,17 @@ struct SettingsView: View {
                     }
                 }
                 .id(themeStore.accent)
+                #if os(iOS)
+                Picker("底栏样式", selection: $settings.iosTabBarStyle) {
+                    ForEach(IOSTabBarStyle.allCases) { style in
+                        Text(style.displayName).tag(style)
+                    }
+                }
+                .id(themeStore.accent)
+                Text("切换底部导航栏为「分体式（推荐 / 我的 + 独立搜索球）」或「连体式（三格药丸）」")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                #endif
                 ColorPicker("主题色", selection: Binding(
                     get: { themeStore.accent },
                     set: { themeStore.setAccent($0) }

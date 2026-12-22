@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.12.0 - 2026-12-22
+
+### Improved
+
+- **iPhone navigation shell**: Streamlined the iPhone tab bar to 3 tabs (`推荐`, `搜索`, `我的`), moved `设置` to a dedicated row at the bottom of `我的`, folded Explore categories and toplists into the empty `搜索` page, added an appearance toggle (`Settings → 外观 → 底栏样式`) between split `2+1` and unified 3-tab glass pill layouts, switched main tab titles to left-aligned large titles, and enlarged the mini player artwork and typography while keeping Previous / Play-Pause / Next controls.
+
+---
+
+### 改进
+
+- **iPhone 端框架重构**：底栏精简为 3 个标签（`推荐`、`搜索`、`我的`）；「设置」移出底栏并改为「我的」页最下方的独立横条入口；原「精选」页的分类与排行榜收进「搜索」页（搜索框为空时直接展示）；「设置 → 外观」新增「底栏样式」开关，可随时切换「分体式（2+1）」与「连体式（3 格）」；主页面顶部改为左对齐粗大标题；迷你播放条保留上一首 / 播放暂停 / 下一首三个按钮，同时放大封面与歌名歌手字号。
+
 ## 1.11.0 - 2026-12-15
 
 ### Added

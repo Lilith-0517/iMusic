@@ -109,6 +109,22 @@ public enum LandscapeNowPlayingStyle: String, CaseIterable, Identifiable {
     }
 }
 
+public enum IOSTabBarStyle: String, CaseIterable, Identifiable {
+    /// 左药丸 2 格（推荐 / 我的）+ 右侧独立圆形搜索球
+    case split
+    /// 一整条 3 格连体玻璃药丸（推荐 / 搜索 / 我的）
+    case unified
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .split: return String(localized: "分体式（2+1）")
+        case .unified: return String(localized: "连体式（3 格）")
+        }
+    }
+}
+
 @MainActor
 final class SettingsManager: ObservableObject {
     static let shared = SettingsManager()
@@ -152,6 +168,7 @@ final class SettingsManager: ObservableObject {
         #if os(iOS)
         static let soundEffectPreset = "settings.soundEffectPreset"
         static let customEqualizerGains = "settings.customEqualizerGains"
+        static let iosTabBarStyle = "settings.iosTabBarStyle"
         #endif
     }
 
@@ -371,6 +388,11 @@ final class SettingsManager: ObservableObject {
     }
 
     #if os(iOS)
+    /// iPhone 底部导航栏样式：默认分体 2+1（推荐 / 我的 + 独立搜索球），可切换为连体三格药丸。
+    @Published var iosTabBarStyle: IOSTabBarStyle {
+        didSet { UserDefaults.standard.set(iosTabBarStyle.rawValue, forKey: Keys.iosTabBarStyle) }
+    }
+
     @Published var soundEffectPreset: SoundEffectPreset {
         didSet {
             UserDefaults.standard.set(soundEffectPreset.rawValue, forKey: Keys.soundEffectPreset)
@@ -496,6 +518,8 @@ final class SettingsManager: ObservableObject {
             Self.mainWindowAmbientBackgroundIntensityRange.upperBound
         )
         #if os(iOS)
+        iosTabBarStyle = defaults.string(forKey: Keys.iosTabBarStyle)
+            .flatMap(IOSTabBarStyle.init) ?? .split
         soundEffectPreset = SoundEffectPreferences.preset(
             from: defaults, key: Keys.soundEffectPreset)
         customEqualizerGains = SoundEffectPreferences.customConfiguration(

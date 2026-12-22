@@ -207,7 +207,11 @@ struct SearchView: View {
                         tabContent
                     }
                 } else {
+                    #if os(iOS)
+                    SearchBrowseSection()
+                    #else
                     emptySearchPrompt
+                    #endif
                 }
                 PlayerClearanceSpacer()
             }
@@ -417,3 +421,109 @@ struct SearchView: View {
         }
     }
 }
+
+#if os(iOS)
+/// Empty-state browse surface on iPhone Search tab: folds the former
+/// 「精选」 categories and toplists directly into Search.
+private struct SearchBrowseSection: View {
+    @StateObject private var model = ExploreViewModel.shared
+    @EnvironmentObject private var player: PlayerService
+    @ObservedObject private var themeStore = AppThemeStore.shared
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Text("浏览分类")
+                    .font(.system(size: 20, weight: .bold))
+                Spacer()
+                NavigationLink(value: Destination.toplists) {
+                    Text("全部排行榜")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+            .padding(.horizontal, Theme.Layout.contentInset)
+            .padding(.top, 4)
+
+            categoryChips
+
+            if model.selectedCategory == "排行榜" {
+                ToplistGrid(toplists: model.toplists)
+                    .padding(.horizontal, Theme.Layout.contentInset)
+            } else {
+                CardGrid {
+                    ForEach(Array(model.playlists.enumerated()), id: \.element.id) { index, playlist in
+                        NavigationLink(value: Destination.playlist(playlist.id)) {
+                            CoverCardBody(
+                                coverURL: playlist.coverURL?.resizedImageURL(384),
+                                title: playlist.name,
+                                playCount: playlist.playCount
+                            ) {
+                                playPlaylist(playlist.id)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .staggeredAppearance(index: index % 10, id: "search-browse-\(playlist.id)")
+                    }
+                }
+                .padding(.horizontal, Theme.Layout.contentInset)
+
+                if model.isLoading {
+                    HStack {
+                        Spacer()
+                        ProgressView().controlSize(.small)
+                        Spacer()
+                    }
+                    .padding(.vertical, 16)
+                } else if model.hasMore {
+                    Color.clear
+                        .frame(height: 1)
+                        .onAppear {
+                            Task { await model.loadMore() }
+                        }
+                }
+            }
+        }
+        .task {
+            if model.playlists.isEmpty, model.toplists.isEmpty {
+                await model.loadMore()
+            }
+        }
+    }
+
+    private var categoryChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Spacer().frame(width: Theme.Layout.contentInset - 8)
+                ForEach(ExploreViewModel.categories, id: \.self) { category in
+                    Button {
+                        model.select(category)
+                    } label: {
+                        Text(LocalizedStringKey(category))
+                    }
+                    .buttonStyle(.chip(isSelected: model.selectedCategory == category))
+                }
+                Spacer().frame(width: Theme.Layout.contentInset - 8)
+            }
+            .padding(.vertical, 2)
+        }
+        .shelfEdgeClip()
+    }
+
+    private func playPlaylist(_ id: Int) {
+        Task {
+            guard let detail = try? await MusicAPI.playlistDetail(id: id) else { return }
+            var tracks = detail.playlist.tracks
+            if tracks.isEmpty {
+                let ids = detail.playlist.trackIds.map(\.id)
+                tracks = (try? await MusicAPI.songDetails(ids: Array(ids.prefix(500))))?.songs ?? []
+            }
+            player.play(
+                tracks: tracks,
+                source: .playlist(id),
+                context: .playlist(id: id, name: detail.playlist.name)
+            )
+        }
+    }
+}
+#endif
