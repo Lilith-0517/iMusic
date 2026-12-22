@@ -690,15 +690,15 @@ struct IOSMiniPlayerBar: View {
     }
 
     private var artworkSize: CGFloat {
-        presentation.isInline ? 28 : 38
+        presentation.isInline ? 28 : 36
     }
 
     private var titleFont: Font {
-        .system(size: presentation.isInline ? 10 : 14.5, weight: .semibold)
+        .system(size: presentation.isInline ? 10 : 13, weight: .semibold)
     }
 
     private var artistFont: Font {
-        .system(size: presentation.isInline ? 8 : 11.5)
+        .system(size: presentation.isInline ? 8 : 10.5)
     }
 
     private var metadataSpacing: CGFloat {

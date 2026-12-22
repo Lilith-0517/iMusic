@@ -12,12 +12,14 @@
 ### Fixed
 
 - **iPhone split tab bar on iOS 27**: Switched the trailing Search tab in split (`2+1`) mode to `Tab(role: .prominent)` on iOS 27+, because iOS 27 keeps `role: .search` inline inside the unified capsule by default. Search now detaches into its own trailing circular glass button without auto-opening the keyboard over browse categories.
+- **Mini player typography**: Scaled the expanded mini player title/artist/artwork slightly down (`14.5/11.5/38pt` → `13/10.5/36pt`) so song titles sit comfortably beside the three playback buttons without feeling crowded.
 
 ---
 
 ### 修复
 
 - **iOS 27 分体式底栏**：iOS 27 默认会把 `role: .search` 合并进连体胶囊里；在 iOS 27+ 分体式（2+1）模式下改用 `Tab(role: .prominent)`，恢复右侧独立的圆形搜索玻璃球，且点进搜索页不会自动弹键盘挡住「浏览分类」。
+- **迷你播放条字号微调**：将封面 / 歌名 / 歌手微调为 `36 / 13 / 10.5pt`（原 `38 / 14.5 / 11.5pt`），配合三键播控留白更舒展。
 
 ## 1.12.0 - 2026-12-22
 
