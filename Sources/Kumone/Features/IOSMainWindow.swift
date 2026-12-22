@@ -284,10 +284,21 @@ public struct IOSMainWindow: View {
             }
 
             if settings.iosTabBarStyle == .split {
-                Tab(value: .search, role: .search) {
-                    tabStack(.search) { SearchView(query: "") }
-                } label: {
-                    Label("搜索", systemImage: "magnifyingglass")
+                if #available(iOS 27.0, *) {
+                    // iOS 27 changed `role: .search` to stay inline inside the
+                    // tab bar pill by default. Use `role: .prominent` so the
+                    // trailing search tab detaches into its own circular glass
+                    // button without auto-forcing keyboard focus or jumping back
+                    // on cancel (SearchView hosts browse categories on empty).
+                    Tab("搜索", systemImage: "magnifyingglass", value: .search, role: .prominent) {
+                        tabStack(.search) { SearchView(query: "") }
+                    }
+                } else {
+                    Tab(value: .search, role: .search) {
+                        tabStack(.search) { SearchView(query: "") }
+                    } label: {
+                        Label("搜索", systemImage: "magnifyingglass")
+                    }
                 }
             }
         }

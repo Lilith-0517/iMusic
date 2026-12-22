@@ -7,6 +7,18 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 1.12.1 - 2026-12-22
+
+### Fixed
+
+- **iPhone split tab bar on iOS 27**: Switched the trailing Search tab in split (`2+1`) mode to `Tab(role: .prominent)` on iOS 27+, because iOS 27 keeps `role: .search` inline inside the unified capsule by default. Search now detaches into its own trailing circular glass button without auto-opening the keyboard over browse categories.
+
+---
+
+### 修复
+
+- **iOS 27 分体式底栏**：iOS 27 默认会把 `role: .search` 合并进连体胶囊里；在 iOS 27+ 分体式（2+1）模式下改用 `Tab(role: .prominent)`，恢复右侧独立的圆形搜索玻璃球，且点进搜索页不会自动弹键盘挡住「浏览分类」。
+
 ## 1.12.0 - 2026-12-22
 
 ### Improved
